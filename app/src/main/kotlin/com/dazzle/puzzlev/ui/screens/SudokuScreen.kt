@@ -18,6 +18,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +40,12 @@ import com.dazzle.puzzlev.puzzles.sudoku.SudokuRules
 import com.dazzle.puzzlev.ui.formatDuration
 
 @Composable
-fun SudokuScreen(vm: SudokuViewModel, onBack: () -> Unit) {
+fun SudokuScreen(
+    vm: SudokuViewModel,
+    highlightSame: Boolean,
+    onBack: () -> Unit,
+    onNewPuzzle: () -> Unit
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -60,6 +66,13 @@ fun SudokuScreen(vm: SudokuViewModel, onBack: () -> Unit) {
     }
 
     ScreenScaffold("Sudoku", onBack) { inner ->
+        if (ui.noPuzzle) {
+            Column(Modifier.padding(inner).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("No puzzle in progress.")
+                Button(onClick = onNewPuzzle) { Text("New puzzle") }
+            }
+            return@ScreenScaffold
+        }
         Column(
             modifier = Modifier
                 .padding(inner)
@@ -67,12 +80,15 @@ fun SudokuScreen(vm: SudokuViewModel, onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (ui.infoLine.isNotEmpty()) {
+                Text(ui.infoLine, style = MaterialTheme.typography.bodyMedium)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Time ${formatDuration(ui.elapsedMs)}", style = MaterialTheme.typography.titleMedium)
                 Text("Moves ${ui.moves}", style = MaterialTheme.typography.titleMedium)
             }
 
-            SudokuGrid(ui, onSelect = vm::select)
+            SudokuGrid(ui, highlightSame = highlightSame, onSelect = vm::select)
 
             val finished = ui.status == PuzzleStatus.SOLVED
             Text(
@@ -89,20 +105,27 @@ fun SudokuScreen(vm: SudokuViewModel, onBack: () -> Unit) {
                 Button(onClick = vm::check, enabled = !finished, modifier = Modifier.weight(1f)) {
                     Text("Check")
                 }
-                OutlinedButton(onClick = vm::restart, modifier = Modifier.weight(1f)) {
-                    Text(if (finished) "New game" else "Restart")
+                if (finished) {
+                    OutlinedButton(onClick = onNewPuzzle, modifier = Modifier.weight(1f)) { Text("New puzzle") }
+                } else {
+                    OutlinedButton(onClick = vm::restart, modifier = Modifier.weight(1f)) { Text("Restart") }
                 }
+            }
+            if (!finished) {
+                TextButton(onClick = onNewPuzzle, modifier = Modifier.fillMaxWidth()) { Text("New puzzle") }
             }
         }
     }
 }
 
 @Composable
-private fun SudokuGrid(ui: SudokuUiState, onSelect: (Int) -> Unit) {
+private fun SudokuGrid(ui: SudokuUiState, highlightSame: Boolean, onSelect: (Int) -> Unit) {
     val lineColor = MaterialTheme.colorScheme.outline
     val selectedBg = MaterialTheme.colorScheme.primaryContainer
     val peerBg = MaterialTheme.colorScheme.surfaceVariant
     val errorBg = MaterialTheme.colorScheme.errorContainer
+    val sameBg = MaterialTheme.colorScheme.tertiaryContainer
+    val selectedValue = ui.selected?.let { ui.cells[it] } ?: 0
     val baseBg = MaterialTheme.colorScheme.surface
 
     Column(
@@ -119,6 +142,7 @@ private fun SudokuGrid(ui: SudokuUiState, onSelect: (Int) -> Unit) {
                     val bg: Color = when {
                         i in ui.conflicts -> errorBg
                         sel == i -> selectedBg
+                        highlightSame && selectedValue != 0 && ui.cells[i] == selectedValue -> sameBg
                         sel != null && SudokuRules.sharesUnit(sel, i) -> peerBg
                         else -> baseBg
                     }

@@ -22,7 +22,9 @@ import com.dazzle.puzzlev.puzzles.sudoku.SudokuEngine
 @Composable
 fun HomeScreen(
     repo: PuzzleRepository,
-    onSudoku: () -> Unit,
+    onResumeSudoku: () -> Unit,
+    onNewSudoku: () -> Unit,
+    onSettings: () -> Unit,
     onStats: () -> Unit,
     onHistory: () -> Unit
 ) {
@@ -38,10 +40,14 @@ fun HomeScreen(
     ) {
         Text("Puzzle Vault", style = MaterialTheme.typography.displaySmall)
         Text("Offline puzzles", style = MaterialTheme.typography.bodyLarge)
-        Button(onClick = onSudoku, modifier = Modifier.fillMaxWidth()) {
-            Text(if (hasUnfinished) "Resume Sudoku" else "Play Sudoku")
+        if (hasUnfinished) {
+            Button(onClick = onResumeSudoku, modifier = Modifier.fillMaxWidth()) { Text("Resume Sudoku") }
+            OutlinedButton(onClick = onNewSudoku, modifier = Modifier.fillMaxWidth()) { Text("New Sudoku") }
+        } else {
+            Button(onClick = onNewSudoku, modifier = Modifier.fillMaxWidth()) { Text("New Sudoku") }
         }
         OutlinedButton(onClick = onStats, modifier = Modifier.fillMaxWidth()) { Text("Statistics") }
         OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) { Text("History") }
+        OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text("Settings") }
     }
 }

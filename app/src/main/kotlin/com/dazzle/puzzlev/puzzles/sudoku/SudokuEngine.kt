@@ -15,5 +15,5 @@ object SudokuEngine : PuzzleEngine {
     const val TEST_SOLUTION =
         "534678912672195348198342567859761423426853791713924856961537284287419635345286179"
 
-    fun testPuzzle(): IntArray = SudokuSnapshot(cells = TEST_PUZZLE).toIntArray()
+    fun testPuzzle(): IntArray = IntArray(CELLS) { TEST_PUZZLE[it] - '0' }
 }

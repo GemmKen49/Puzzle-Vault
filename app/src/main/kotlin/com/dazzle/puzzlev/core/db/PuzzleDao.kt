@@ -18,6 +18,9 @@ interface PuzzleDao {
     @Query("SELECT * FROM puzzle_record WHERE typeId = :typeId AND status = 'IN_PROGRESS' ORDER BY lastPlayedAt DESC LIMIT 1")
     suspend fun latestInProgress(typeId: String): PuzzleRecord?
 
+    @Query("UPDATE puzzle_record SET status = 'ABANDONED', lastPlayedAt = :now WHERE typeId = :typeId AND status = 'IN_PROGRESS'")
+    suspend fun abandonAllInProgress(typeId: String, now: Long)
+
     @Query("SELECT * FROM puzzle_record ORDER BY lastPlayedAt DESC")
     fun observeAll(): Flow<List<PuzzleRecord>>
 

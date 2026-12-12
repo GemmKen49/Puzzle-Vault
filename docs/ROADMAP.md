@@ -1,7 +1,7 @@
 # Roadmap
 - M0 Project design - done
-- M1 First working Android app (Sudoku test puzzle, stats, history, save/resume) - **code delivered, awaiting first build report**
-- M2 Basic Sudoku generator
+- M1 First working Android app - done (built and confirmed working)
+- M2 Basic Sudoku generator - **code delivered, awaiting build report**
 - M3 Advanced Sudoku configuration
 - M4 Solver and hint infrastructure
 - M5 Akari

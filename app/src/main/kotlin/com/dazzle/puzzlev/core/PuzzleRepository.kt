@@ -4,7 +4,10 @@ import com.dazzle.puzzlev.core.db.PuzzleDao
 import com.dazzle.puzzlev.core.db.PuzzleRecord
 import com.dazzle.puzzlev.core.db.PuzzleStatus
 import com.dazzle.puzzlev.core.stats.Stats
+import com.dazzle.puzzlev.puzzles.sudoku.GeneratedPuzzle
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuEngine
+import com.dazzle.puzzlev.puzzles.sudoku.SudokuGenerator
+import com.dazzle.puzzlev.puzzles.sudoku.SudokuPuzzleInfo
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,36 +28,63 @@ class PuzzleRepository(private val dao: PuzzleDao) {
     val history: Flow<List<PuzzleRecord>> = dao.observeAll()
     val stats: Flow<Stats> = dao.observeStats().map { it.toStats() }
 
-    /** Resume the latest unfinished Sudoku, or start the built-in test puzzle. */
-    suspend fun resumeOrStartSudoku(now: Long = System.currentTimeMillis()): PuzzleRecord =
-        dao.latestInProgress(SudokuEngine.typeId) ?: startSudoku(now)
+    suspend fun latestInProgressSudoku(): PuzzleRecord? = dao.latestInProgress(SudokuEngine.typeId)
 
-    /** Always creates a fresh record of the built-in test puzzle. */
-    suspend fun startSudoku(now: Long = System.currentTimeMillis()): PuzzleRecord {
-        val start = SudokuSnapshot(cells = SudokuEngine.TEST_PUZZLE).toJson()
-        val record = PuzzleRecord(
-            typeId = SudokuEngine.typeId,
+    /** Starts a freshly generated puzzle. Any unfinished Sudoku is marked abandoned first. */
+    suspend fun startGenerated(g: GeneratedPuzzle, now: Long = System.currentTimeMillis()): PuzzleRecord =
+        startNew(
+            seed = g.config.seed,
+            generatorVersion = SudokuGenerator.VERSION,
+            configJson = SudokuPuzzleInfo.fromGenerated(g).toJson(),
+            startStateJson = SudokuSnapshot.of(g.puzzle).toJson(),
+            now = now
+        )
+
+    /** Starts the built-in Milestone 1 test puzzle (kept so nothing from M1 is lost). */
+    suspend fun startTestPuzzle(now: Long = System.currentTimeMillis()): PuzzleRecord =
+        startNew(
             seed = null,
             generatorVersion = SudokuEngine.generatorVersion,
-            configJson = """{"puzzleId":"${SudokuEngine.TEST_PUZZLE_ID}"}""",
-            startStateJson = start,
-            currentStateJson = start,
-            createdAt = now,
-            lastPlayedAt = now
+            configJson = SudokuPuzzleInfo.testPuzzle().toJson(),
+            startStateJson = SudokuSnapshot(cells = SudokuEngine.TEST_PUZZLE).toJson(),
+            now = now
         )
-        return record.copy(id = dao.insert(record))
+
+    /** Restart: abandons [record] and starts a new record with the same starting grid, seed and config. */
+    suspend fun restart(record: PuzzleRecord, now: Long = System.currentTimeMillis()): PuzzleRecord {
+        writeLock.withLock {
+            if (record.status == PuzzleStatus.IN_PROGRESS) {
+                dao.update(record.copy(status = PuzzleStatus.ABANDONED, lastPlayedAt = now))
+            }
+        }
+        return insert(record.seed, record.generatorVersion, record.configJson, record.startStateJson, now)
     }
 
     fun saveAsync(record: PuzzleRecord) {
         writeScope.launch { writeLock.withLock { dao.update(record) } }
     }
 
-    /** Marks an unfinished puzzle abandoned (used by Restart). */
-    suspend fun abandon(record: PuzzleRecord, now: Long = System.currentTimeMillis()) {
-        if (record.status == PuzzleStatus.IN_PROGRESS) {
-            writeLock.withLock {
-                dao.update(record.copy(status = PuzzleStatus.ABANDONED, lastPlayedAt = now))
-            }
-        }
+    private suspend fun startNew(
+        seed: Long?, generatorVersion: Int, configJson: String, startStateJson: String, now: Long
+    ): PuzzleRecord {
+        // Queued behind any pending saves so a late save cannot revive an abandoned record.
+        writeLock.withLock { dao.abandonAllInProgress(SudokuEngine.typeId, now) }
+        return insert(seed, generatorVersion, configJson, startStateJson, now)
+    }
+
+    private suspend fun insert(
+        seed: Long?, generatorVersion: Int, configJson: String, startStateJson: String, now: Long
+    ): PuzzleRecord {
+        val record = PuzzleRecord(
+            typeId = SudokuEngine.typeId,
+            seed = seed,
+            generatorVersion = generatorVersion,
+            configJson = configJson,
+            startStateJson = startStateJson,
+            currentStateJson = startStateJson,
+            createdAt = now,
+            lastPlayedAt = now
+        )
+        return record.copy(id = dao.insert(record))
     }
 }

@@ -8,6 +8,7 @@ import com.dazzle.puzzlev.core.PuzzleRepository
 import com.dazzle.puzzlev.core.db.PuzzleRecord
 import com.dazzle.puzzlev.core.db.PuzzleStatus
 import com.dazzle.puzzlev.puzzles.sudoku.CELLS
+import com.dazzle.puzzlev.puzzles.sudoku.SudokuPuzzleInfo
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuRules
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuSnapshot
 import kotlinx.coroutines.Job
@@ -20,6 +21,9 @@ import kotlinx.coroutines.launch
 
 data class SudokuUiState(
     val loaded: Boolean = false,
+    /** True when no unfinished Sudoku exists (e.g. the screen was opened without one). */
+    val noPuzzle: Boolean = false,
+    val infoLine: String = "",
     val cells: List<Int> = List(CELLS) { 0 },
     val givens: List<Boolean> = List(CELLS) { false },
     val selected: Int? = null,
@@ -38,6 +42,7 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
     private var selected: Int? = null
     private var message: String? = null
     private var playtimeMs = 0L
+    private var infoLine = ""
 
     private var visible = false
     private var running = false
@@ -49,8 +54,13 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            adopt(repo.resumeOrStartSudoku())
-            startTickerIfNeeded()
+            val rec = repo.latestInProgressSudoku()
+            if (rec == null) {
+                _ui.value = SudokuUiState(loaded = true, noPuzzle = true)
+            } else {
+                adopt(rec)
+                startTickerIfNeeded()
+            }
         }
     }
 
@@ -105,12 +115,13 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
         persist()
     }
 
+    /** Abandons the current puzzle and starts it again from its original starting grid. */
     fun restart() {
+        val rec = record ?: return
         viewModelScope.launch {
             accumulate()
             stopTicker()
-            record?.let { repo.abandon(currentRecord(it)) }
-            adopt(repo.startSudoku())
+            adopt(repo.restart(currentRecord(rec)))
             startTickerIfNeeded()
         }
     }
@@ -124,9 +135,10 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
             BooleanArray(CELLS) { start[it] != 0 }
         }
         playtimeMs = rec.playtimeMs
+        infoLine = SudokuPuzzleInfo.parse(rec.configJson).describe(rec.seed)
         selected = null
         message = null
-        publish(loaded = true)
+        publish()
     }
 
     private fun startTickerIfNeeded() {
@@ -173,10 +185,11 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
         repo.saveAsync(toSave)
     }
 
-    private fun publish(loaded: Boolean = true) {
+    private fun publish() {
         val rec = record
         _ui.value = SudokuUiState(
-            loaded = loaded && rec != null,
+            loaded = rec != null,
+            infoLine = infoLine,
             cells = cells.toList(),
             givens = givens.toList(),
             selected = selected,

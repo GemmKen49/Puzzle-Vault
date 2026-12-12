@@ -1,14 +1,16 @@
 # Current status
-**Milestone:** 1 (code delivered; not yet built).
+**Milestone:** 2 (code delivered; not yet built on GitHub Actions). Milestone 1 was built and confirmed working.
 
-**Completed (written, unbuilt):** app shell and navigation; playable Sudoku (select cell, digit pad, erase, conflict highlight, Check, Restart/New game); Room persistence; statistics (solved, playtime, average/fastest/slowest solve, moves, hints, abandoned); history list; save/resume; unit tests; workflow.
+**Completed in M2 (written):** seeded generator with uniqueness verification; technique-based difficulty (Easy/Medium/Hard); manual starting-number count 22-60; optional seed; cancel and 30 s budget; solver with exact/capped counting and TimedOut/Cancelled results; Settings screen with "Highlight same numbers"; Sudoku screen shows difficulty/clues/seed; Restart replays the same grid.
 
-**Incomplete / not in scope:** generator, configs, solver, hints (hints stat is always 0), other puzzles, module system, backup, pencil marks, settings screen, theme customisation.
+**Verified locally (real Kotlin compiler, JVM):** the pure-logic code (solver, logic grader, generator) compiles and 23 unit tests pass, including determinism, uniqueness, timeout and cancellation. 40 seeds per difficulty: Easy 36 numbers/grade 1, Medium and Hard about 24 numbers and graded exactly at their level, each generated in under 100 ms.
 
-**Known bugs:** none confirmed. Nothing has been compiled or run yet, so compile errors are possible.
+**Not verified:** the Android/Compose/Room code and the tests that need kotlinx.serialization (`SudokuRulesTest`, `SudokuPuzzleInfoTest`) have not been compiled or run; the GitHub Actions run is the first real check.
 
-**Build status:** never built. Awaiting first GitHub Actions report.
+**Incomplete / out of scope:** variants, other grid sizes, symbol sets, saved configurations (M3); hints, possibility-aware solving (M4); other puzzles; backup; pencil marks.
 
-**Next planned task:** fix any M1 build/test failures, then wait for approval of Milestone 2.
+**Known limitations:** automatic Medium/Hard puzzles are sparse (about 24 numbers) because grading is by technique; very low manual counts (22-23) are often unreachable and return the closest result; difficulty grading is only as fine as the three techniques implemented.
 
-**Decisions:** see ARCHITECTURE.md. Package `com.dazzle.puzzlev`; `update.zip` at repo root, full replace, deleted after commit.
+**Build status:** M2 not yet built.
+
+**Next planned task:** fix any M2 build/test failures, then wait for approval of Milestone 3.

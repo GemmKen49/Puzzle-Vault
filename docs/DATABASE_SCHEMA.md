@@ -6,9 +6,9 @@ Schema JSON is exported to `app/schemas/` by the Room compiler.
 |---|---|---|
 | id | INTEGER PK autoinc | |
 | typeId | TEXT | e.g. `sudoku`; no FK, survives module removal |
-| seed | INTEGER NULL | null for hand-supplied puzzles |
-| generatorVersion | INTEGER | |
-| configJson | TEXT | |
+| seed | INTEGER NULL | generator seed; null for the built-in test puzzle |
+| generatorVersion | INTEGER | 0 = built-in test puzzle, otherwise `SudokuGenerator.VERSION` |
+| configJson | TEXT | `SudokuPuzzleInfo` JSON (see API_SPECIFICATION) |
 | startStateJson | TEXT | versioned JSON |
 | currentStateJson | TEXT | versioned JSON |
 | status | TEXT | IN_PROGRESS / SOLVED / ABANDONED |
@@ -21,3 +21,5 @@ Schema JSON is exported to `app/schemas/` by the Room compiler.
 Indices: typeId, status.
 
 Statistics are computed by one aggregate query over this table.
+
+Milestone 2 made no schema change (version stays 1).
