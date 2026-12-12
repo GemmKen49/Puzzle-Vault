@@ -1,0 +1,37 @@
+package com.dazzle.puzzlev.core.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+import com.dazzle.puzzlev.core.stats.StatsRow
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PuzzleDao {
+    @Insert
+    suspend fun insert(record: PuzzleRecord): Long
+
+    @Update
+    suspend fun update(record: PuzzleRecord)
+
+    @Query("SELECT * FROM puzzle_record WHERE typeId = :typeId AND status = 'IN_PROGRESS' ORDER BY lastPlayedAt DESC LIMIT 1")
+    suspend fun latestInProgress(typeId: String): PuzzleRecord?
+
+    @Query("SELECT * FROM puzzle_record ORDER BY lastPlayedAt DESC")
+    fun observeAll(): Flow<List<PuzzleRecord>>
+
+    @Query(
+        """SELECT
+            COALESCE(SUM(CASE WHEN status = 'SOLVED' THEN 1 ELSE 0 END), 0) AS solved,
+            COALESCE(SUM(CASE WHEN status = 'ABANDONED' THEN 1 ELSE 0 END), 0) AS abandoned,
+            COALESCE(SUM(playtimeMs), 0) AS totalPlaytimeMs,
+            COALESCE(SUM(moves), 0) AS totalMoves,
+            COALESCE(SUM(hintsUsed), 0) AS hintsUsed,
+            AVG(CASE WHEN status = 'SOLVED' THEN playtimeMs END) AS averageSolveMs,
+            MIN(CASE WHEN status = 'SOLVED' THEN playtimeMs END) AS fastestSolveMs,
+            MAX(CASE WHEN status = 'SOLVED' THEN playtimeMs END) AS slowestSolveMs
+        FROM puzzle_record"""
+    )
+    fun observeStats(): Flow<StatsRow>
+}
