@@ -1,0 +1,136 @@
+name: Ingest and Build
+
+# Triggers:
+#  - push to main that adds/changes update.zip at the repo root (auto: extract, commit, build)
+#  - manual run from the Actions tab (builds the current branch; ingests update.zip if present)
+on:
+  push:
+    branches: [main]
+    paths: [update.zip]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: puzzlevault-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    name: Extract update.zip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract and commit (if update.zip exists)
+        run: |
+          set -euo pipefail
+          if [ ! -f update.zip ]; then
+            echo "No update.zip found - skipping ingest."
+            exit 0
+          fi
+
+          rm -rf /tmp/unz && mkdir /tmp/unz
+          unzip -q update.zip -d /tmp/unz
+          rm -rf /tmp/unz/__MACOSX
+
+          # If the ZIP wraps everything in one top-level folder, use that folder as the root.
+          src=/tmp/unz
+          if [ "$(ls -A /tmp/unz | wc -l)" -eq 1 ] && [ -d "/tmp/unz/$(ls -A /tmp/unz)" ]; then
+            src="/tmp/unz/$(ls -A /tmp/unz)"
+          fi
+
+          # Safety check: refuse to wipe the repo if the ZIP is not a Gradle project.
+          if [ ! -f "$src/settings.gradle.kts" ] && [ ! -f "$src/settings.gradle" ]; then
+            echo "::error::update.zip has no settings.gradle(.kts) at its root. Aborting; repo left unchanged."
+            exit 1
+          fi
+
+          # GITHUB_TOKEN cannot modify workflow files, so never take .github from the ZIP.
+          rm -rf "$src/.github"
+
+          # Full replace: remove everything except .git, .github and update.zip, then copy the ZIP in.
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name update.zip -exec rm -rf {} +
+          cp -a "$src"/. .
+
+          rm -f update.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "ZIP matched the repo exactly - nothing to commit."
+          else
+            git commit -m "Apply update.zip (run #${{ github.run_number }})"
+          fi
+          git push
+
+  build:
+    name: Test and build APK
+    needs: ingest
+    runs-on: ubuntu-latest
+    steps:
+      # ref = branch name so we get the commit made by the ingest job, not the stale trigger commit.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure Android SDK pieces
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null || true
+
+      - name: Unit tests
+        id: tests
+        run: |
+          chmod +x ./gradlew
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest 2>&1 | tee test.log
+
+      - name: Build debug APK
+        id: assemble
+        if: steps.tests.outcome == 'success'
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee build.log
+
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          {
+            echo "Puzzle Vault build diagnostics - run #${{ github.run_number }}"
+            echo "Commit: $(git rev-parse --short HEAD)"
+            echo "Tests step: ${{ steps.tests.outcome }}"
+            echo "Build step: ${{ steps.assemble.outcome }}"
+            echo
+            echo "=== Key errors ==="
+            grep -hE "^e: |error:|FAILED|What went wrong|Execution failed|Caused by|AssertionError|Unresolved reference" test.log build.log 2>/dev/null | head -n 120 || true
+          } > diagnostics.txt
+          cat diagnostics.txt
+
+      - name: Upload APK
+        if: steps.assemble.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PuzzleVault-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload diagnostics and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics
+          if-no-files-found: ignore
+          path: |
+            diagnostics.txt
+            test.log
+            build.log
+            app/build/reports/tests/
+            app/build/test-results/
