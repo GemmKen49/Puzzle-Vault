@@ -11,6 +11,6 @@
 
 **Known limitations:** automatic Medium/Hard puzzles are sparse (about 24 numbers) because grading is by technique; very low manual counts (22-23) are often unreachable and return the closest result; difficulty grading is only as fine as the three techniques implemented.
 
-**Build status:** M2 not yet built.
+**Build status:** first M2 build failed with one compile error (missing `isActive` import in GenerateViewModel); fixed, awaiting rebuild.
 
 **Next planned task:** fix any M2 build/test failures, then wait for approval of Milestone 3.
