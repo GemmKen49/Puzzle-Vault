@@ -7,40 +7,23 @@ package com.dazzle.puzzlev.puzzles.sudoku
  * Level 1: naked singles, hidden singles.
  * Level 2: level 1 plus locked candidates (pointing/claiming) and naked pairs.
  * Anything not solvable with level 2 is graded 3 ("Hard": needs more advanced techniques or guessing).
+ * Variant constraints (diagonals, windoku boxes, anti-knight) are honoured through the layout's
+ * units and peers.
  */
 object LogicSolver {
 
     class Result(val solved: Boolean, val grid: IntArray)
 
-    private const val ALL = 0x3FE // candidate bits 1..9
-
-    private val UNITS: Array<IntArray> = Array(27) { u ->
-        when {
-            u < 9 -> IntArray(9) { u * 9 + it }                 // rows
-            u < 18 -> IntArray(9) { it * 9 + (u - 9) }          // columns
-            else -> {                                            // boxes
-                val b = u - 18
-                IntArray(9) { ((b / 3) * 3 + it / 3) * 9 + (b % 3) * 3 + it % 3 }
-            }
-        }
-    }
-
-    private val PEERS: Array<IntArray> = Array(CELLS) { i ->
-        (0 until CELLS).filter { it != i && SudokuRules.sharesUnit(i, it) }.toIntArray()
-    }
-
-    private fun boxOf(i: Int) = (i / SIZE) / 3 * 3 + (i % SIZE) / 3
-
     /** Grade 1..3 as described above. Assumes a valid puzzle. */
-    fun grade(grid: IntArray): Int = when {
-        run(grid, 1).solved -> 1
-        run(grid, 2).solved -> 2
+    fun grade(layout: SudokuLayout, grid: IntArray): Int = when {
+        run(layout, grid, 1).solved -> 1
+        run(layout, grid, 2).solved -> 2
         else -> 3
     }
 
     /** Applies techniques up to [maxLevel] until no more progress. */
-    fun run(start: IntArray, maxLevel: Int): Result {
-        val s = State(start)
+    fun run(layout: SudokuLayout, start: IntArray, maxLevel: Int): Result {
+        val s = State(layout, start)
         while (!s.contradiction) {
             if (s.nakedSingles()) continue
             if (s.contradiction) break
@@ -54,34 +37,46 @@ object LogicSolver {
         return Result(!s.contradiction && s.g.all { it != 0 }, s.g)
     }
 
-    private class State(start: IntArray) {
+    // ---- classic 9x9 convenience overloads (Milestone 2 API) ----
+
+    fun grade(grid: IntArray): Int = grade(SudokuLayout.CLASSIC, grid)
+    fun run(start: IntArray, maxLevel: Int): Result = run(SudokuLayout.CLASSIC, start, maxLevel)
+
+    private class State(private val layout: SudokuLayout, start: IntArray) {
+        private val n = layout.size
+        private val cells = layout.cells
+        private val units = layout.units
+        private val peers = layout.peers
+        private val boxOf = layout.boxOf
+        private val boxes = layout.size // number of boxes
         val g = start.copyOf()
-        val cand = IntArray(CELLS)
+        val cand = IntArray(cells)
         var contradiction = false
 
         init {
-            for (i in 0 until CELLS) cand[i] = if (g[i] == 0) ALL else 0
-            for (i in 0 until CELLS) {
+            require(start.size == cells)
+            for (i in 0 until cells) cand[i] = if (g[i] == 0) layout.allMask else 0
+            for (i in 0 until cells) {
                 val v = g[i]
                 if (v == 0) continue
                 val bit = 1 shl v
-                for (p in PEERS[i]) {
+                for (p in peers[i]) {
                     if (g[p] == v) contradiction = true
                     cand[p] = cand[p] and bit.inv()
                 }
             }
         }
 
-        fun place(i: Int, d: Int) {
+        private fun place(i: Int, d: Int) {
             g[i] = d
             cand[i] = 0
             val bit = 1 shl d
-            for (p in PEERS[i]) cand[p] = cand[p] and bit.inv()
+            for (p in peers[i]) cand[p] = cand[p] and bit.inv()
         }
 
         fun nakedSingles(): Boolean {
             var progress = false
-            for (i in 0 until CELLS) {
+            for (i in 0 until cells) {
                 if (g[i] != 0) continue
                 val c = cand[i]
                 if (c == 0) { contradiction = true; return false }
@@ -95,8 +90,8 @@ object LogicSolver {
 
         fun hiddenSingles(): Boolean {
             var progress = false
-            for (unit in UNITS) {
-                for (d in 1..SIZE) {
+            for (unit in units) {
+                for (d in 1..n) {
                     val bit = 1 shl d
                     var count = 0
                     var pos = -1
@@ -109,45 +104,50 @@ object LogicSolver {
             return progress
         }
 
+        // Units are laid out as: n rows, n columns, n boxes, then variant units.
+        private fun rowUnit(r: Int) = units[r]
+        private fun colUnit(c: Int) = units[n + c]
+        private fun boxUnit(b: Int) = units[2 * n + b]
+
         fun lockedCandidates(): Boolean {
             var progress = false
             // Pointing: a digit confined to one row/column inside a box is removed from the rest of that line.
-            for (b in 0 until SIZE) {
-                for (d in 1..SIZE) {
+            for (b in 0 until boxes) {
+                for (d in 1..n) {
                     val bit = 1 shl d
-                    var n = 0; var rowMask = 0; var colMask = 0
-                    for (cell in UNITS[18 + b]) {
+                    var count = 0; var rowMask = 0; var colMask = 0
+                    for (cell in boxUnit(b)) {
                         if (g[cell] == 0 && cand[cell] and bit != 0) {
-                            n++; rowMask = rowMask or (1 shl (cell / SIZE)); colMask = colMask or (1 shl (cell % SIZE))
+                            count++; rowMask = rowMask or (1 shl (cell / n)); colMask = colMask or (1 shl (cell % n))
                         }
                     }
-                    if (n < 2) continue
+                    if (count < 2) continue
                     if (Integer.bitCount(rowMask) == 1) {
                         val r = Integer.numberOfTrailingZeros(rowMask)
-                        for (cell in UNITS[r]) {
-                            if (boxOf(cell) != b && cand[cell] and bit != 0) { cand[cell] = cand[cell] and bit.inv(); progress = true }
+                        for (cell in rowUnit(r)) {
+                            if (boxOf[cell] != b && cand[cell] and bit != 0) { cand[cell] = cand[cell] and bit.inv(); progress = true }
                         }
                     }
                     if (Integer.bitCount(colMask) == 1) {
                         val c = Integer.numberOfTrailingZeros(colMask)
-                        for (cell in UNITS[9 + c]) {
-                            if (boxOf(cell) != b && cand[cell] and bit != 0) { cand[cell] = cand[cell] and bit.inv(); progress = true }
+                        for (cell in colUnit(c)) {
+                            if (boxOf[cell] != b && cand[cell] and bit != 0) { cand[cell] = cand[cell] and bit.inv(); progress = true }
                         }
                     }
                 }
             }
             // Claiming: a digit confined to one box inside a row/column is removed from the rest of that box.
-            for (u in 0 until 18) {
-                for (d in 1..SIZE) {
+            for (u in 0 until 2 * n) {
+                for (d in 1..n) {
                     val bit = 1 shl d
-                    var n = 0; var boxMask = 0
-                    for (cell in UNITS[u]) {
-                        if (g[cell] == 0 && cand[cell] and bit != 0) { n++; boxMask = boxMask or (1 shl boxOf(cell)) }
+                    var count = 0; var boxMask = 0
+                    for (cell in units[u]) {
+                        if (g[cell] == 0 && cand[cell] and bit != 0) { count++; boxMask = boxMask or (1 shl boxOf[cell]) }
                     }
-                    if (n < 2 || Integer.bitCount(boxMask) != 1) continue
+                    if (count < 2 || Integer.bitCount(boxMask) != 1) continue
                     val b = Integer.numberOfTrailingZeros(boxMask)
-                    for (cell in UNITS[18 + b]) {
-                        val inLine = if (u < 9) cell / SIZE == u else cell % SIZE == u - 9
+                    for (cell in boxUnit(b)) {
+                        val inLine = if (u < n) cell / n == u else cell % n == u - n
                         if (!inLine && cand[cell] and bit != 0) { cand[cell] = cand[cell] and bit.inv(); progress = true }
                     }
                 }
@@ -157,11 +157,11 @@ object LogicSolver {
 
         fun nakedPairs(): Boolean {
             var progress = false
-            for (unit in UNITS) {
-                for (x in 0 until 8) {
+            for (unit in units) {
+                for (x in 0 until unit.size - 1) {
                     val a = unit[x]
                     if (g[a] != 0 || Integer.bitCount(cand[a]) != 2) continue
-                    for (y in x + 1 until 9) {
+                    for (y in x + 1 until unit.size) {
                         val b = unit[y]
                         if (g[b] != 0 || cand[b] != cand[a]) continue
                         val mask = cand[a]

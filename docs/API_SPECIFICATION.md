@@ -26,8 +26,28 @@ M1 records contain only `{"puzzleId":"classic-test-1"}` and still parse.
 ## LogicSolver
 `run(grid, maxLevel): Result(solved, grid)`; `grade(grid): 1..3` (see ARCHITECTURE decision 11).
 
+## SudokuSpec / SudokuLayout
+- `SudokuSpec(size in {4,6,9}, variants: Set<SudokuVariant>)`; `SudokuSpec.unsupportedReason(size, variants)` returns null when supported.
+- `SudokuLayout.of(spec)` (cached): `units`, `peers`, `boxOf`, `boxRows/boxCols`, `allMask`, `shaded` (cells in diagonals/windoku windows, UI only).
+- Unit order: rows, columns, boxes, then variant units.
+
+## SolutionPolicy
+`SolutionPolicy.ONE`, `exactly(n)` (2..10), `range(min, max)` (1 <= min < max <= 10), `ANY`. `lower`/`upper` bounds, `accepts(count)`.
+
+## SudokuRules / SudokuSolver / LogicSolver
+All take a `SudokuLayout` first (`SudokuRules.conflicts(layout, cells)`, `SudokuSolver.countSolutions(layout, grid, limit, limits)`, `SudokuSolver.solve(layout, grid, rng, limits)`, `LogicSolver.run/grade(layout, ...)`). Classic 9x9 overloads without a layout remain for Milestone 1/2 callers.
+
 ## SudokuGenerator
-`generate(GeneratorConfig(difficulty, targetClues?, seed), limits): GenerationOutcome` -> `Success(GeneratedPuzzle)` | `TimedOut` | `Cancelled` | `Failed`.
-- `targetClues == null`: Easy targets 36 numbers (grade 1); Medium/Hard remove as many as possible and must grade at that level (up to 20 attempts, then the closest result is returned; the mismatch is reported).
-- `targetClues = N` (22..60): stop at exactly N if reachable; difficulty is a ceiling and the actual grade is reported.
-- `SudokuGenerator.VERSION` is stored as `generatorVersion` on every record.
+`generate(GeneratorConfig(difficulty, targetClues?, seed, spec = classic, policy = ONE), limits): GenerationOutcome` -> `Success(GeneratedPuzzle)` | `TimedOut` | `Cancelled` | `NotFound` | `Failed`.
+- `GeneratedPuzzle`: `puzzle`, `solution`, `grade` (1..3, null unless policy is ONE), `solutionCount` (null for ANY), `clues`, `attempts`.
+- Policy ONE, `targetClues == null`: Easy targets `spec.easyClues` (grade 1); Medium/Hard remove as many as possible and must grade at that level (up to 20 attempts, then the closest result is returned; the mismatch is reported).
+- Policy EXACT/RANGE: remove greedily while count <= upper; final count must be in range (up to 60 attempts, else `NotFound`).
+- Policy ANY: no counting; uses `targetClues` or `spec.defaultClues`.
+- `targetClues = N` (inside `spec.clueRange`): stop at exactly N if reachable; with ONE, difficulty is a ceiling and the actual grade is reported.
+- `SudokuGenerator.VERSION` (still 1) is stored as `generatorVersion` on every generated record.
+
+## GeneratorForm (JSON, all fields optional)
+`size`, `variants` (names), `symbolMode` (DIGITS/LETTERS/CUSTOM), `customSymbols`, `policy` (ONE/EXACT/RANGE/ANY), `policyN`, `policyMin`, `policyMax`, `difficulty`, `autoClues`, `clues`. `validate()` returns a message or null; `toConfig(seed)`; `normalized()` clamps dependent values. Used for presets (`SudokuPresets`), saved configurations and last-used settings.
+
+## Sudoku config JSON (`SudokuPuzzleInfo`, version 1; all fields optional)
+Adds in Milestone 3: `size`, `variants`, `symbols` (null = digits), `policy`, `policyMin`, `policyMax`, `solutionCount`. Records without them are classic 9x9 digit puzzles with exactly one solution.

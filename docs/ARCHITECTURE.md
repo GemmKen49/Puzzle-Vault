@@ -7,9 +7,10 @@ Kotlin 1.9.24, Jetpack Compose (Material 3, BOM 2024.06.00), Navigation Compose,
 ```
 app/src/main/kotlin/com/dazzle/puzzlev/
   PuzzleVaultApp.kt, MainActivity.kt   app entry, navigation
-  core/        PuzzleRepository, SettingsStore, db/ (Room), stats/
+  core/        PuzzleRepository, SettingsStore, db/ (Room: puzzle_record, saved_config), stats/
   engine/      PuzzleEngine, SolveResult, SearchLimits (timeout/cancel budget)
-  puzzles/sudoku/  rules, snapshot (state JSON), puzzle info (config JSON),
+  puzzles/sudoku/  SudokuSpec/SudokuLayout (size + variants -> units and peers), SolutionPolicy,
+                   rules, snapshot (state JSON), puzzle info (config JSON), GeneratorForm + presets,
                    SudokuSolver (backtracking), LogicSolver (technique grading), SudokuGenerator
   ui/          theme, screens, formatting
 app/src/test/  JVM unit tests (no Android dependencies)
@@ -33,3 +34,12 @@ Package boundaries stand in for modules; real Gradle modules arrive at Milestone
 12. **Search budgets**: `SearchLimits` (deadline + cancel callback) is polled inside the solver; a stopped search returns `TimedOut`/`Cancelled`, never a count or a "no solution" claim.
 13. **Settings** (same-number highlight, last-used generator options) live in SharedPreferences behind `SettingsStore`; no new dependency. Named saved configurations are Milestone 3.
 14. **One unfinished Sudoku at a time**: generating a new puzzle marks any unfinished one ABANDONED (queued behind pending saves so a late save cannot revive it).
+
+## Milestone 3 additions
+15. **Spec -> Layout**: a `SudokuSpec` (size 4/6/9 + variants X, Windoku, Anti-knight) is compiled once into a `SudokuLayout`: `units` (groups that must hold every digit once: rows, columns, boxes, diagonals, windoku windows) and `peers` (cells that may not match: unit mates plus knight neighbours). Rules, solver, logic grader and UI all work from the layout, so adding a variant means adding units or peers, not touching the algorithms. 6x6 uses 2x3 boxes. Digits are always 1..size internally; symbols are display only.
+16. **Supported combinations were tested, not assumed**: with the solver, X + Anti-knight has no valid grid at 4x4/6x6 (proven), and X + Windoku + Anti-knight at 9x9 found none within budget; both are refused with an explanation (`SudokuSpec.unsupportedReason`).
+17. **Solution-count policies** (`SolutionPolicy`): exactly one, exactly N (2-10), range (1-10), unrestricted. Removing a clue can only raise the solution count, so generation removes greedily while the count stays <= the upper bound and a final independent count must land in [lower, upper]; otherwise the attempt is discarded. No puzzle that violates its policy is ever returned. Unrestricted is not counted (`solutionCount = null`). Difficulty grading only applies to "exactly one".
+18. **Counting search got stronger**: counting (not the seeded random fill) also branches on "where does digit d go in this unit?" and prunes units that can no longer receive a digit. Worst automatic Hard generation dropped from about 12 s to about 2 s, and generator output is unchanged (so `SudokuGenerator.VERSION` stays 1 and all M2 seeds still reproduce the same puzzles; checked on 60 puzzles).
+19. **GeneratorForm** is the single description of everything on the New Sudoku screen. Presets, saved configurations and last-used settings are all `GeneratorForm` JSON.
+20. **Saved configurations** live in Room (`saved_config`, database version 2) via an explicit `MIGRATION_1_2`; there is no destructive fallback, so history is never wiped by a schema mismatch.
+21. **Accessibility options** (same-number highlight, number counter) are per-device preferences in `SettingsStore` and are edited on the Sudoku screen. The old Settings screen was removed because its only content moved.

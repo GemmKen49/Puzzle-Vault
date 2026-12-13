@@ -7,10 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.dazzle.puzzlev.core.PuzzleRepository
 import com.dazzle.puzzlev.core.db.PuzzleRecord
 import com.dazzle.puzzlev.core.db.PuzzleStatus
-import com.dazzle.puzzlev.puzzles.sudoku.CELLS
+import com.dazzle.puzzlev.puzzles.sudoku.SudokuLayout
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuPuzzleInfo
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuRules
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuSnapshot
+import com.dazzle.puzzlev.puzzles.sudoku.SudokuSpec
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,8 +25,11 @@ data class SudokuUiState(
     /** True when no unfinished Sudoku exists (e.g. the screen was opened without one). */
     val noPuzzle: Boolean = false,
     val infoLine: String = "",
-    val cells: List<Int> = List(CELLS) { 0 },
-    val givens: List<Boolean> = List(CELLS) { false },
+    val layout: SudokuLayout = SudokuLayout.CLASSIC,
+    /** Display symbols for digits 1..size (digit d is shown as symbols[d - 1]). */
+    val symbols: String = "123456789",
+    val cells: List<Int> = List(81) { 0 },
+    val givens: List<Boolean> = List(81) { false },
     val selected: Int? = null,
     val conflicts: Set<Int> = emptySet(),
     val status: String = PuzzleStatus.IN_PROGRESS,
@@ -37,8 +41,10 @@ data class SudokuUiState(
 class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
 
     private var record: PuzzleRecord? = null
-    private var cells = IntArray(CELLS)
-    private var givens = BooleanArray(CELLS)
+    private var layout = SudokuLayout.CLASSIC
+    private var symbols = "123456789"
+    private var cells = IntArray(layout.cells)
+    private var givens = BooleanArray(layout.cells)
     private var selected: Int? = null
     private var message: String? = null
     private var playtimeMs = 0L
@@ -100,9 +106,9 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
         if (rec.status != PuzzleStatus.IN_PROGRESS) return
         accumulate()
         when {
-            SudokuRules.conflicts(cells).isNotEmpty() ->
+            SudokuRules.conflicts(layout, cells).isNotEmpty() ->
                 message = "Conflicts found — highlighted in red."
-            !SudokuRules.isComplete(cells) ->
+            !SudokuRules.isComplete(layout, cells) ->
                 message = "No conflicts so far, but ${cells.count { it == 0 }} cells are still empty."
             else -> {
                 val now = System.currentTimeMillis()
@@ -130,12 +136,19 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
 
     private fun adopt(rec: PuzzleRecord) {
         record = rec
-        cells = SudokuSnapshot.fromJson(rec.currentStateJson).toIntArray()
+        val info = SudokuPuzzleInfo.parse(rec.configJson)
+        val state = SudokuSnapshot.fromJson(rec.currentStateJson).toIntArray()
+        // Trust the saved grid over the stored config if they ever disagree (then play it as plain classic rules).
+        val spec = info.spec().takeIf { it.cells == state.size }
+            ?: SudokuSpec(SudokuSpec.SIZES.firstOrNull { it * it == state.size } ?: 9)
+        layout = SudokuLayout.of(spec)
+        symbols = info.symbolString().takeIf { it.length == layout.size } ?: "123456789".take(layout.size)
+        cells = state
         givens = SudokuSnapshot.fromJson(rec.startStateJson).toIntArray().let { start ->
-            BooleanArray(CELLS) { start[it] != 0 }
+            BooleanArray(layout.cells) { start[it] != 0 }
         }
         playtimeMs = rec.playtimeMs
-        infoLine = SudokuPuzzleInfo.parse(rec.configJson).describe(rec.seed)
+        infoLine = info.describe(rec.seed)
         selected = null
         message = null
         publish()
@@ -190,10 +203,12 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
         _ui.value = SudokuUiState(
             loaded = rec != null,
             infoLine = infoLine,
+            layout = layout,
+            symbols = symbols,
             cells = cells.toList(),
             givens = givens.toList(),
             selected = selected,
-            conflicts = SudokuRules.conflicts(cells),
+            conflicts = SudokuRules.conflicts(layout, cells),
             status = rec?.status ?: PuzzleStatus.IN_PROGRESS,
             moves = rec?.moves ?: 0,
             elapsedMs = playtimeMs,

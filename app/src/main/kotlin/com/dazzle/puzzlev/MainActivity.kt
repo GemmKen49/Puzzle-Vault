@@ -16,7 +16,6 @@ import com.dazzle.puzzlev.ui.screens.GenerateScreen
 import com.dazzle.puzzlev.ui.screens.GenerateViewModel
 import com.dazzle.puzzlev.ui.screens.HistoryScreen
 import com.dazzle.puzzlev.ui.screens.HomeScreen
-import com.dazzle.puzzlev.ui.screens.SettingsScreen
 import com.dazzle.puzzlev.ui.screens.StatsScreen
 import com.dazzle.puzzlev.ui.screens.SudokuScreen
 import com.dazzle.puzzlev.ui.screens.SudokuViewModel
@@ -41,7 +40,6 @@ private fun AppNav(repo: PuzzleRepository, settings: SettingsStore) {
                 repo = repo,
                 onResumeSudoku = { nav.navigate("sudoku") },
                 onNewSudoku = { nav.navigate("generate") },
-                onSettings = { nav.navigate("settings") },
                 onStats = { nav.navigate("stats") },
                 onHistory = { nav.navigate("history") }
             )
@@ -58,14 +56,17 @@ private fun AppNav(repo: PuzzleRepository, settings: SettingsStore) {
         composable("sudoku") {
             val vm: SudokuViewModel = viewModel(factory = SudokuViewModel.Factory(repo))
             val highlightSame by settings.highlightSameNumbers.collectAsStateWithLifecycle()
+            val numberCounter by settings.numberCounter.collectAsStateWithLifecycle()
             SudokuScreen(
                 vm = vm,
                 highlightSame = highlightSame,
+                numberCounter = numberCounter,
+                onHighlightSameChange = settings::setHighlightSameNumbers,
+                onNumberCounterChange = settings::setNumberCounter,
                 onBack = { nav.popBackStack() },
                 onNewPuzzle = { nav.navigate("generate") }
             )
         }
-        composable("settings") { SettingsScreen(settings) { nav.popBackStack() } }
         composable("stats") { StatsScreen(repo) { nav.popBackStack() } }
         composable("history") { HistoryScreen(repo) { nav.popBackStack() } }
     }

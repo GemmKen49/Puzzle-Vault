@@ -1,5 +1,6 @@
 package com.dazzle.puzzlev.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,10 +8,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -29,12 +33,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dazzle.puzzlev.puzzles.sudoku.Difficulty
-import com.dazzle.puzzlev.puzzles.sudoku.GeneratorConfig
+import com.dazzle.puzzlev.puzzles.sudoku.GeneratorForm
+import com.dazzle.puzzlev.puzzles.sudoku.PolicyKind
+import com.dazzle.puzzlev.puzzles.sudoku.SolutionPolicy
+import com.dazzle.puzzlev.puzzles.sudoku.SudokuPresets
+import com.dazzle.puzzlev.puzzles.sudoku.SudokuSpec
+import com.dazzle.puzzlev.puzzles.sudoku.SudokuVariant
 import kotlin.math.roundToInt
 
 @Composable
 fun GenerateScreen(vm: GenerateViewModel, onBack: () -> Unit, onPlay: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val form = ui.form
+    val spec = form.spec() ?: SudokuSpec.CLASSIC_9
+    val busy = ui.generating
 
     LaunchedEffect(ui.readyToPlay) {
         if (ui.readyToPlay) {
@@ -49,41 +61,123 @@ fun GenerateScreen(vm: GenerateViewModel, onBack: () -> Unit, onPlay: () -> Unit
                 .padding(inner)
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Difficulty", style = MaterialTheme.typography.titleMedium)
-            DifficultyOption(Difficulty.EASY, "Solvable with singles only", ui.difficulty, !ui.generating, vm::setDifficulty)
-            DifficultyOption(Difficulty.MEDIUM, "Needs pairs or locked candidates", ui.difficulty, !ui.generating, vm::setDifficulty)
-            DifficultyOption(Difficulty.HARD, "Needs more than those techniques", ui.difficulty, !ui.generating, vm::setDifficulty)
+            // ---- presets & saved configurations ----
+            SectionTitle("Presets")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (p in SudokuPresets.all) {
+                    OutlinedButton(onClick = { vm.applyForm(p.form) }, enabled = !busy) { Text(p.name) }
+                }
+            }
 
+            SectionTitle("Saved configurations")
+            if (ui.saved.isEmpty()) {
+                Text("None yet. Set things up below, give it a name and save it.", style = MaterialTheme.typography.bodySmall)
+            }
+            for (cfg in ui.saved) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(cfg.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    TextButton(onClick = { vm.applySaved(cfg) }, enabled = !busy) { Text("Apply") }
+                    TextButton(onClick = { vm.deleteSaved(cfg) }, enabled = !busy) { Text("Delete") }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = ui.saveName,
+                    onValueChange = vm::setSaveName,
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(onClick = vm::saveCurrent, enabled = !busy) { Text("Save") }
+            }
+            HorizontalDivider()
+
+            // ---- grid size ----
+            SectionTitle("Grid size")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                for (s in SudokuSpec.SIZES) {
+                    Row(
+                        Modifier.selectable(selected = form.size == s, enabled = !busy, role = Role.RadioButton) { vm.setSize(s) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = form.size == s, onClick = null, enabled = !busy)
+                        Text("${s}×$s", modifier = Modifier.padding(start = 8.dp, end = 12.dp))
+                    }
+                }
+            }
+
+            // ---- variants ----
+            SectionTitle("Variants")
+            VariantRow(SudokuVariant.X, "Both long diagonals must also hold every number once.", form, busy, vm)
+            VariantRow(SudokuVariant.WINDOKU, "Four extra 3×3 windows (9×9 only).", form, busy, vm, enabled = form.size == 9)
+            VariantRow(SudokuVariant.ANTI_KNIGHT, "Cells a chess knight's move apart cannot match.", form, busy, vm)
+
+            // ---- symbols ----
+            SectionTitle("Symbols")
+            OptionRow("Digits", null, form.symbolMode == GeneratorForm.DIGITS, !busy) { vm.setSymbolMode(GeneratorForm.DIGITS) }
+            OptionRow("Letters (A, B, C…)", null, form.symbolMode == GeneratorForm.LETTERS, !busy) { vm.setSymbolMode(GeneratorForm.LETTERS) }
+            OptionRow("Custom", null, form.symbolMode == GeneratorForm.CUSTOM, !busy) { vm.setSymbolMode(GeneratorForm.CUSTOM) }
+            if (form.symbolMode == GeneratorForm.CUSTOM) {
+                OutlinedTextField(
+                    value = form.customSymbols,
+                    onValueChange = vm::setCustomSymbols,
+                    label = { Text("${form.size} different characters") },
+                    singleLine = true,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // ---- solution count ----
+            SectionTitle("Solution count")
+            OptionRow("Exactly one", "A proper Sudoku.", form.policyKind() == PolicyKind.ONE, !busy) { vm.setPolicy("ONE") }
+            OptionRow("Exactly N", "Every puzzle has exactly N solutions.", form.policyKind() == PolicyKind.EXACT, !busy) { vm.setPolicy("EXACT") }
+            if (form.policyKind() == PolicyKind.EXACT) {
+                SliderRow("Solutions: ${form.policyN}", form.policyN, 2, SolutionPolicy.MAX_COUNT, !busy, vm::setPolicyN)
+            }
+            OptionRow("Range", "Anywhere between a minimum and a maximum.", form.policyKind() == PolicyKind.RANGE, !busy) { vm.setPolicy("RANGE") }
+            if (form.policyKind() == PolicyKind.RANGE) {
+                SliderRow("At least: ${form.policyMin}", form.policyMin, 1, SolutionPolicy.MAX_COUNT - 1, !busy, vm::setPolicyMin)
+                SliderRow("At most: ${form.policyMax}", form.policyMax, 2, SolutionPolicy.MAX_COUNT, !busy, vm::setPolicyMax)
+            }
+            OptionRow("Unrestricted", "No check; the puzzle may have many solutions.", form.policyKind() == PolicyKind.ANY, !busy) { vm.setPolicy("ANY") }
+
+            // ---- difficulty (only meaningful with exactly one solution) ----
+            if (form.policyKind() == PolicyKind.ONE) {
+                SectionTitle("Difficulty")
+                OptionRow("Easy", "Solvable with singles only", form.difficultyValue() == Difficulty.EASY, !busy) { vm.setDifficulty("EASY") }
+                OptionRow("Medium", "Needs pairs or locked candidates", form.difficultyValue() == Difficulty.MEDIUM, !busy) { vm.setDifficulty("MEDIUM") }
+                OptionRow("Hard", "Needs more than those techniques", form.difficultyValue() == Difficulty.HARD, !busy) { vm.setDifficulty("HARD") }
+                if (form.size == 4) {
+                    Text("On 4×4 every puzzle is solvable with singles, so Medium and Hard still come out Easy (the result says so).", style = MaterialTheme.typography.bodySmall)
+                }
+            } else {
+                Text("Difficulty grading only applies when a puzzle has exactly one solution.", style = MaterialTheme.typography.bodySmall)
+            }
+
+            // ---- starting numbers ----
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Automatic starting numbers", style = MaterialTheme.typography.titleMedium)
-                Switch(checked = ui.autoClues, onCheckedChange = vm::setAutoClues, enabled = !ui.generating)
+                SectionTitle("Automatic starting numbers")
+                Switch(checked = form.autoClues, onCheckedChange = vm::setAutoClues, enabled = !busy)
             }
-            if (ui.autoClues) {
-                Text(
-                    "Easy uses 36 numbers. Medium and Hard remove as many as their difficulty allows (usually 22–26).",
-                    style = MaterialTheme.typography.bodySmall
-                )
+            if (form.autoClues) {
+                Text(autoCluesHint(form, spec), style = MaterialTheme.typography.bodySmall)
             } else {
-                Text("Starting numbers: ${ui.clues}", style = MaterialTheme.typography.bodyLarge)
-                Slider(
-                    value = ui.clues.toFloat(),
-                    onValueChange = { vm.setClues(it.roundToInt()) },
-                    valueRange = GeneratorConfig.MIN_CLUES.toFloat()..GeneratorConfig.MAX_CLUES.toFloat(),
-                    steps = GeneratorConfig.MAX_CLUES - GeneratorConfig.MIN_CLUES - 1,
-                    enabled = !ui.generating
-                )
+                val range = spec.clueRange
+                SliderRow("Starting numbers: ${form.clues}", form.clues, range.first, range.last, !busy, vm::setClues)
                 Text(
-                    "Difficulty becomes a ceiling: the puzzle is never harder than chosen, and its actual difficulty is shown while you play. Very low counts may not be reachable; you then get the closest result.",
+                    "The exact count is used if it can be reached; otherwise you get the closest result. With exactly one solution, difficulty becomes a ceiling and the actual grade is shown while you play.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
 
+            // ---- seed ----
             OutlinedTextField(
                 value = ui.seedText,
                 onValueChange = vm::setSeedText,
@@ -91,7 +185,7 @@ fun GenerateScreen(vm: GenerateViewModel, onBack: () -> Unit, onPlay: () -> Unit
                 supportingText = { Text("Leave empty for a random seed. The same seed and settings always give the same puzzle.") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
-                enabled = !ui.generating,
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -102,44 +196,92 @@ fun GenerateScreen(vm: GenerateViewModel, onBack: () -> Unit, onPlay: () -> Unit
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+            ui.formError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
-            if (ui.generating) {
+            if (busy) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator()
                     Text("Generating…")
                     OutlinedButton(onClick = vm::cancel) { Text("Cancel") }
                 }
             } else {
-                Button(onClick = vm::generate, modifier = Modifier.fillMaxWidth()) { Text("Generate") }
+                Button(onClick = vm::generate, enabled = ui.formError == null, modifier = Modifier.fillMaxWidth()) {
+                    Text("Generate")
+                }
             }
 
-            ui.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            ui.message?.let { Text(it, color = MaterialTheme.colorScheme.onSurface) }
 
-            TextButton(onClick = vm::playTestPuzzle, enabled = !ui.generating) {
+            TextButton(onClick = vm::playTestPuzzle, enabled = !busy) {
                 Text("Play the built-in test puzzle")
             }
         }
     }
 }
 
+private fun autoCluesHint(form: GeneratorForm, spec: SudokuSpec): String = when (form.policyKind()) {
+    PolicyKind.ONE ->
+        "Easy uses ${spec.easyClues} numbers. Medium and Hard remove as many as their difficulty allows, so they are sparse."
+    PolicyKind.ANY -> "Uses ${spec.defaultClues} numbers."
+    else -> "Removes as many numbers as possible while staying inside the solution-count limits."
+}
+
 @Composable
-private fun DifficultyOption(
-    difficulty: Difficulty,
-    description: String,
-    selected: Difficulty,
-    enabled: Boolean,
-    onSelect: (Difficulty) -> Unit
-) {
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium)
+}
+
+@Composable
+private fun OptionRow(label: String, description: String?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .selectable(selected = selected == difficulty, enabled = enabled, role = Role.RadioButton) { onSelect(difficulty) },
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(selected = selected == difficulty, onClick = null, enabled = enabled)
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
         Column(Modifier.padding(start = 12.dp)) {
-            Text(difficulty.label, style = MaterialTheme.typography.bodyLarge)
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (description != null) Text(description, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun VariantRow(
+    variant: SudokuVariant,
+    description: String,
+    form: GeneratorForm,
+    busy: Boolean,
+    vm: GenerateViewModel,
+    enabled: Boolean = true
+) {
+    val checked = variant in form.variantSet()
+    val active = enabled && !busy
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, enabled = active, role = Role.Checkbox) { vm.toggleVariant(variant) },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = active)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(variant.label, style = MaterialTheme.typography.bodyLarge)
             Text(description, style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+@Composable
+private fun SliderRow(label: String, value: Int, min: Int, max: Int, enabled: Boolean, onChange: (Int) -> Unit) {
+    Column {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = min.toFloat()..max.toFloat(),
+            steps = (max - min - 1).coerceAtLeast(0),
+            enabled = enabled
+        )
     }
 }

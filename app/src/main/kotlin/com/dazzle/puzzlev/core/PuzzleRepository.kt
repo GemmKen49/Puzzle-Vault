@@ -3,6 +3,8 @@ package com.dazzle.puzzlev.core
 import com.dazzle.puzzlev.core.db.PuzzleDao
 import com.dazzle.puzzlev.core.db.PuzzleRecord
 import com.dazzle.puzzlev.core.db.PuzzleStatus
+import com.dazzle.puzzlev.core.db.SavedConfig
+import com.dazzle.puzzlev.core.db.SavedConfigDao
 import com.dazzle.puzzlev.core.stats.Stats
 import com.dazzle.puzzlev.puzzles.sudoku.GeneratedPuzzle
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuEngine
@@ -18,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-class PuzzleRepository(private val dao: PuzzleDao) {
+class PuzzleRepository(private val dao: PuzzleDao, private val savedConfigDao: SavedConfigDao) {
 
     // Writes run on a repository-level scope so a save is not lost when a screen's ViewModel
     // is cleared right after the user navigates away. The lock keeps writes in submission order.
@@ -28,14 +30,29 @@ class PuzzleRepository(private val dao: PuzzleDao) {
     val history: Flow<List<PuzzleRecord>> = dao.observeAll()
     val stats: Flow<Stats> = dao.observeStats().map { it.toStats() }
 
+    val savedSudokuConfigs: Flow<List<SavedConfig>> = savedConfigDao.observe(SudokuEngine.typeId)
+
+    /** Saves (or replaces, by name) a Sudoku generator configuration. */
+    suspend fun saveSudokuConfig(name: String, configJson: String, now: Long = System.currentTimeMillis()) {
+        savedConfigDao.upsert(
+            SavedConfig(typeId = SudokuEngine.typeId, name = name, configJson = configJson, createdAt = now, updatedAt = now)
+        )
+    }
+
+    suspend fun deleteSavedConfig(id: Long) = savedConfigDao.delete(id)
+
     suspend fun latestInProgressSudoku(): PuzzleRecord? = dao.latestInProgress(SudokuEngine.typeId)
 
     /** Starts a freshly generated puzzle. Any unfinished Sudoku is marked abandoned first. */
-    suspend fun startGenerated(g: GeneratedPuzzle, now: Long = System.currentTimeMillis()): PuzzleRecord =
+    suspend fun startGenerated(
+        g: GeneratedPuzzle,
+        symbols: String? = null,
+        now: Long = System.currentTimeMillis()
+    ): PuzzleRecord =
         startNew(
             seed = g.config.seed,
             generatorVersion = SudokuGenerator.VERSION,
-            configJson = SudokuPuzzleInfo.fromGenerated(g).toJson(),
+            configJson = SudokuPuzzleInfo.fromGenerated(g, symbols).toJson(),
             startStateJson = SudokuSnapshot.of(g.puzzle).toJson(),
             now = now
         )

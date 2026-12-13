@@ -1,16 +1,19 @@
 # Current status
-**Milestone:** 2 (code delivered; not yet built on GitHub Actions). Milestone 1 was built and confirmed working.
+**Milestone:** 3 (code delivered; not yet built on GitHub Actions). Milestones 1 and 2 were built and confirmed working.
 
-**Completed in M2 (written):** seeded generator with uniqueness verification; technique-based difficulty (Easy/Medium/Hard); manual starting-number count 22-60; optional seed; cancel and 30 s budget; solver with exact/capped counting and TimedOut/Cancelled results; Settings screen with "Highlight same numbers"; Sudoku screen shows difficulty/clues/seed; Restart replays the same grid.
+**Completed in M3 (written):** grid sizes 4/6/9; variants X, Windoku, Anti-knight; symbol systems (digits, letters, custom); four solution-count policies; 12 presets; named saved configurations (Room table + migration); Accessibility section on the Sudoku screen with "Highlight same numbers" and "Number counter"; variant shading; settings screen removed.
 
-**Verified locally (real Kotlin compiler, JVM):** the pure-logic code (solver, logic grader, generator) compiles and 23 unit tests pass, including determinism, uniqueness, timeout and cancellation. 40 seeds per difficulty: Easy 36 numbers/grade 1, Medium and Hard about 24 numbers and graded exactly at their level, each generated in under 100 ms.
+**Verified locally (real Kotlin compiler, JVM):** all pure-logic code (spec/layout, rules, solver, logic grader, generator, policies, form, presets, puzzle-info description) compiles and 49 unit tests pass. Also checked: every supported size/variant combination generates verified-unique puzzles at all three difficulties; exact-N and range policies produce exactly the requested counts (verified by an independent count); 60 M2 puzzles regenerate byte-for-byte identically, so old seeds still replay.
 
-**Not verified:** the Android/Compose/Room code and the tests that need kotlinx.serialization (`SudokuRulesTest`, `SudokuPuzzleInfoTest`) have not been compiled or run; the GitHub Actions run is the first real check.
+**Not verified:** the Android/Compose/Room code (including the 1->2 migration), `SudokuRulesTest`, and the JSON-dependent cases in `SudokuPuzzleInfoTest` (they need kotlinx.serialization). The GitHub Actions run is the first real check.
 
-**Incomplete / out of scope:** variants, other grid sizes, symbol sets, saved configurations (M3); hints, possibility-aware solving (M4); other puzzles; backup; pencil marks.
+**Known limitations:**
+- 4x4 puzzles all grade Easy (singles solve everything), so Medium/Hard report "requested ..." on 4x4; 6x6 Medium is also often graded Easy.
+- Exact-N or range policies combined with a manual starting-number count may return "no puzzle found"; X-Sudoku + Anti-knight needs 9x9; X + Windoku + Anti-knight is refused.
+- Automatic Medium/Hard and policy puzzles are sparse (variants go down to about 8-18 numbers).
+- Number counter shows remaining = size - placed (wrong placements still count) and hides at 0.
+- No hints, possibility-aware solving or multi-solution handling beyond counting yet (Milestone 4); no jigsaw or larger grids (not requested).
 
-**Known limitations:** automatic Medium/Hard puzzles are sparse (about 24 numbers) because grading is by technique; very low manual counts (22-23) are often unreachable and return the closest result; difficulty grading is only as fine as the three techniques implemented.
+**Build status:** M3 not yet built.
 
-**Build status:** first M2 build failed with one compile error (missing `isActive` import in GenerateViewModel); fixed, awaiting rebuild.
-
-**Next planned task:** fix any M2 build/test failures, then wait for approval of Milestone 3.
+**Next planned task:** fix any M3 build/test failures, then wait for approval of Milestone 4.

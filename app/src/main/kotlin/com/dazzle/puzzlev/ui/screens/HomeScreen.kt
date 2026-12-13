@@ -24,7 +24,6 @@ fun HomeScreen(
     repo: PuzzleRepository,
     onResumeSudoku: () -> Unit,
     onNewSudoku: () -> Unit,
-    onSettings: () -> Unit,
     onStats: () -> Unit,
     onHistory: () -> Unit
 ) {
@@ -48,6 +47,5 @@ fun HomeScreen(
         }
         OutlinedButton(onClick = onStats, modifier = Modifier.fillMaxWidth()) { Text("Statistics") }
         OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) { Text("History") }
-        OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text("Settings") }
     }
 }

@@ -1,4 +1,4 @@
-# Database schema (Room, version 1, file `puzzlevault.db`)
+# Database schema (Room, version 2, file `puzzlevault.db`)
 Schema JSON is exported to `app/schemas/` by the Room compiler.
 
 ## puzzle_record
@@ -22,4 +22,16 @@ Indices: typeId, status.
 
 Statistics are computed by one aggregate query over this table.
 
-Milestone 2 made no schema change (version stays 1).
+Milestone 2 made no schema change.
+
+## saved_config (added in version 2)
+| column | type | notes |
+|---|---|---|
+| id | INTEGER PK autoinc | |
+| typeId | TEXT | e.g. `sudoku` |
+| name | TEXT | unique per typeId (saving an existing name replaces it) |
+| configJson | TEXT | `GeneratorForm` JSON for Sudoku |
+| createdAt, updatedAt | INTEGER | epoch ms |
+Unique index `index_saved_config_typeId_name` on (typeId, name).
+
+Migration 1 -> 2 (`AppDatabase.MIGRATION_1_2`) only creates this table and index; `puzzle_record` is untouched. There is no destructive-migration fallback.

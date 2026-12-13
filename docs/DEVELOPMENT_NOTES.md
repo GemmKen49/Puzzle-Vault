@@ -6,3 +6,7 @@
 - Workflow files cannot be changed by `update.zip` (GITHUB_TOKEN limitation).
 - Local verification trick: pure-logic Kotlin (no Android/serialization imports) can be compiled with a standalone kotlinc and run against stub JUnit annotations; see CURRENT_STATUS for what was and was not run.
 - `Difficulty.autoClues` and the 20-attempt cap are tuning knobs in SudokuGenerator; changing output for an existing config requires bumping `SudokuGenerator.VERSION`.
+- Local pure-logic check used in M3: `kotlinc` from the GitHub release zip, serialization annotations stubbed, a tiny JUnit stub and reflection runner. Anything touching kotlinx.serialization, Compose or Room is only verified by CI.
+- `SudokuSpec.unsupportedReason` encodes solver-tested facts; re-test the matrix if variants or sizes are added.
+- Changing generator output for an existing config (including the Difficulty/auto-clue rules) requires bumping `SudokuGenerator.VERSION`; the search optimisations in M3 deliberately did not.
+- Deleting a saved configuration or preset never touches history; presets are code, saved configurations are data.
