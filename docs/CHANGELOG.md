@@ -1,4 +1,17 @@
 # Changelog
+## 0.4.1
+- Anti-screenshot and hidden recent-apps preview while a puzzle is open (not on review pages).
+- New game layout: digit keypad on the left shaped like the box (2x2 for 4x4, 3x2 for 6x6, 3x3 for 9x9), Erase / Hint / Check stacked on the right; the number counter badge is kept.
+- No back button on the game screen; the game name is centered (shared `GameScaffold` for future puzzles); the system back gesture opens the pause menu.
+- Pause icon replaces the gear. Pause menu (hides the board, stops the clock): Resume, New game, Restart, Settings, Give up, Save & quit, with icons; confirmation prompts for the last five except Settings. Leaving the app shows the pause menu.
+- Tapping the game name opens a Game details pop-up (grid, variants, difficulty, starting numbers, solutions, seed ...) and pauses the game until it is closed.
+- Hint answers appear in a pop-up over the bottom of the screen with a Dismiss button; dismissed hints go to "saved hints" at the top-left (count badge; brief notice when empty), are stored on disk and removed when the game ends.
+- Give up counts as abandoned and returns Home.
+- Move log for every game and a match-review page: board on top, bottom tabs Stats and Moves, move list "n at (x, y)  m:s", Prev/Next and tap-to-jump.
+- Statistics expanded (started, in progress, solve rate, average moves per solve ...) with one clickable row per puzzle type -> that type's full history -> review. Home > History rows open the review too.
+- Database version 3 (two new tables, migration included).
+- Tests: move replay, time format, keypad shape, game-details rows.
+
 ## 0.4.0-m4
 - Gear icon in the top bar of the game opens an Options pop-up with collapsible "Accessibility" (highlight same numbers, number counter) and "Solver" (hint time limit, 1-30 s) sections. The old bottom section is gone.
 - New Hint menu: progress check, highlight a forced cell, reveal a forced value, technique hint, count solutions of the starting puzzle.

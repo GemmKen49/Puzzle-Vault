@@ -1,10 +1,14 @@
 package com.dazzle.puzzlev.core
 
+import com.dazzle.puzzlev.core.db.GameLogDao
+import com.dazzle.puzzlev.core.db.GameMove
 import com.dazzle.puzzlev.core.db.PuzzleDao
 import com.dazzle.puzzlev.core.db.PuzzleRecord
 import com.dazzle.puzzlev.core.db.PuzzleStatus
 import com.dazzle.puzzlev.core.db.SavedConfig
 import com.dazzle.puzzlev.core.db.SavedConfigDao
+import com.dazzle.puzzlev.core.db.SavedHint
+import com.dazzle.puzzlev.core.review.LoggedMove
 import com.dazzle.puzzlev.core.stats.Stats
 import com.dazzle.puzzlev.puzzles.sudoku.GeneratedPuzzle
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuEngine
@@ -20,7 +24,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-class PuzzleRepository(private val dao: PuzzleDao, private val savedConfigDao: SavedConfigDao) {
+class PuzzleRepository(
+    private val dao: PuzzleDao,
+    private val savedConfigDao: SavedConfigDao,
+    private val gameLogDao: GameLogDao
+) {
 
     // Writes run on a repository-level scope so a save is not lost when a screen's ViewModel
     // is cleared right after the user navigates away. The lock keeps writes in submission order.
@@ -29,6 +37,38 @@ class PuzzleRepository(private val dao: PuzzleDao, private val savedConfigDao: S
 
     val history: Flow<List<PuzzleRecord>> = dao.observeAll()
     val stats: Flow<Stats> = dao.observeStats().map { it.toStats() }
+
+    fun statsOf(typeId: String): Flow<Stats> = dao.observeStatsForType(typeId).map { it.toStats() }
+    fun historyOf(typeId: String): Flow<List<PuzzleRecord>> = dao.observeByType(typeId)
+    suspend fun record(id: Long): PuzzleRecord? = dao.byId(id)
+
+    // ---- move log (match review) ----
+
+    suspend fun moveCount(recordId: Long): Int = gameLogDao.moveCount(recordId)
+
+    suspend fun moves(recordId: Long): List<LoggedMove> =
+        gameLogDao.moves(recordId).map { LoggedMove(it.cell, it.digit, it.source, it.elapsedMs) }
+
+    /** Appends a move in order with the other writes. */
+    fun appendMoveAsync(recordId: Long, seq: Int, cell: Int, digit: Int, source: String, elapsedMs: Long) {
+        writeScope.launch {
+            writeLock.withLock {
+                gameLogDao.insertMove(GameMove(recordId = recordId, seq = seq, cell = cell, digit = digit, source = source, elapsedMs = elapsedMs))
+            }
+        }
+    }
+
+    // ---- saved hints (disk cache, removed when the game ends) ----
+
+    fun savedHints(recordId: Long): Flow<List<SavedHint>> = gameLogDao.observeHints(recordId)
+
+    fun saveHintAsync(recordId: Long, text: String, cells: Set<Int>, now: Long = System.currentTimeMillis()) {
+        writeScope.launch {
+            writeLock.withLock {
+                gameLogDao.insertHint(SavedHint(recordId = recordId, text = text, cells = cells.sorted().joinToString(","), createdAt = now))
+            }
+        }
+    }
 
     val savedSudokuConfigs: Flow<List<SavedConfig>> = savedConfigDao.observe(SudokuEngine.typeId)
 
@@ -73,19 +113,29 @@ class PuzzleRepository(private val dao: PuzzleDao, private val savedConfigDao: S
             if (record.status == PuzzleStatus.IN_PROGRESS) {
                 dao.update(record.copy(status = PuzzleStatus.ABANDONED, lastPlayedAt = now))
             }
+            gameLogDao.deleteHints(record.id)
         }
         return insert(record.seed, record.generatorVersion, record.configJson, record.startStateJson, now)
     }
 
     fun saveAsync(record: PuzzleRecord) {
-        writeScope.launch { writeLock.withLock { dao.update(record) } }
+        writeScope.launch {
+            writeLock.withLock {
+                dao.update(record)
+                // Saved hints only live while the game is in progress.
+                if (record.status != PuzzleStatus.IN_PROGRESS) gameLogDao.deleteHints(record.id)
+            }
+        }
     }
 
     private suspend fun startNew(
         seed: Long?, generatorVersion: Int, configJson: String, startStateJson: String, now: Long
     ): PuzzleRecord {
         // Queued behind any pending saves so a late save cannot revive an abandoned record.
-        writeLock.withLock { dao.abandonAllInProgress(SudokuEngine.typeId, now) }
+        writeLock.withLock {
+            gameLogDao.deleteHintsOfUnfinished(SudokuEngine.typeId)
+            dao.abandonAllInProgress(SudokuEngine.typeId, now)
+        }
         return insert(seed, generatorVersion, configJson, startStateJson, now)
     }
 

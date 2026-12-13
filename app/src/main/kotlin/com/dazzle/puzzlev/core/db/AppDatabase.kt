@@ -7,10 +7,15 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [PuzzleRecord::class, SavedConfig::class], version = 2, exportSchema = true)
+@Database(
+    entities = [PuzzleRecord::class, SavedConfig::class, GameMove::class, SavedHint::class],
+    version = 3,
+    exportSchema = true
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun puzzleDao(): PuzzleDao
     abstract fun savedConfigDao(): SavedConfigDao
+    abstract fun gameLogDao(): GameLogDao
 
     companion object {
         /** Milestone 3: adds saved generator configurations. Existing history is untouched. */
@@ -32,9 +37,38 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds the move log (match review) and saved hints. Existing records are untouched. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `game_move` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`recordId` INTEGER NOT NULL, " +
+                        "`seq` INTEGER NOT NULL, " +
+                        "`cell` INTEGER NOT NULL, " +
+                        "`digit` INTEGER NOT NULL, " +
+                        "`source` TEXT NOT NULL, " +
+                        "`elapsedMs` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_game_move_recordId_seq` " +
+                        "ON `game_move` (`recordId`, `seq`)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `saved_hint` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`recordId` INTEGER NOT NULL, " +
+                        "`text` TEXT NOT NULL, " +
+                        "`cells` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_saved_hint_recordId` ON `saved_hint` (`recordId`)")
+            }
+        }
+
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "puzzlevault.db")
-                .addMigrations(MIGRATION_1_2) // never fall back to destructive migration: history must survive
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3) // never fall back to destructive migration: history must survive
                 .build()
     }
 }

@@ -7,15 +7,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.dazzle.puzzlev.core.PuzzleRepository
 import com.dazzle.puzzlev.core.SettingsStore
+import com.dazzle.puzzlev.ui.screens.GameHistoryScreen
 import com.dazzle.puzzlev.ui.screens.GenerateScreen
 import com.dazzle.puzzlev.ui.screens.GenerateViewModel
 import com.dazzle.puzzlev.ui.screens.HistoryScreen
 import com.dazzle.puzzlev.ui.screens.HomeScreen
+import com.dazzle.puzzlev.ui.screens.ReviewScreen
+import com.dazzle.puzzlev.ui.screens.ReviewViewModel
 import com.dazzle.puzzlev.ui.screens.StatsScreen
 import com.dazzle.puzzlev.ui.screens.SudokuScreen
 import com.dazzle.puzzlev.ui.screens.SudokuViewModel
@@ -66,11 +71,28 @@ private fun AppNav(repo: PuzzleRepository, settings: SettingsStore) {
                 onNumberCounterChange = settings::setNumberCounter,
                 budgetSeconds = budgetSeconds,
                 onBudgetChange = settings::setSolverBudgetSeconds,
-                onBack = { nav.popBackStack() },
-                onNewPuzzle = { nav.navigate("generate") }
+                onHome = { nav.popBackStack("home", false) },
+                onNewGame = { nav.navigate("generate") }
             )
         }
-        composable("stats") { StatsScreen(repo) { nav.popBackStack() } }
-        composable("history") { HistoryScreen(repo) { nav.popBackStack() } }
+        composable("stats") {
+            StatsScreen(repo, onBack = { nav.popBackStack() }, onOpenGame = { typeId -> nav.navigate("games/$typeId") })
+        }
+        composable("history") {
+            HistoryScreen(repo, onBack = { nav.popBackStack() }, onOpen = { id -> nav.navigate("review/$id") })
+        }
+        composable("games/{typeId}", arguments = listOf(navArgument("typeId") { type = NavType.StringType })) { entry ->
+            GameHistoryScreen(
+                typeId = entry.arguments?.getString("typeId").orEmpty(),
+                repo = repo,
+                onBack = { nav.popBackStack() },
+                onOpen = { id -> nav.navigate("review/$id") }
+            )
+        }
+        composable("review/{recordId}", arguments = listOf(navArgument("recordId") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("recordId") ?: -1L
+            val vm: ReviewViewModel = viewModel(factory = ReviewViewModel.Factory(repo, id))
+            ReviewScreen(vm = vm, onBack = { nav.popBackStack() })
+        }
     }
 }

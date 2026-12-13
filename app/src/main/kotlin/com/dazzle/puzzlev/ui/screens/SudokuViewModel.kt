@@ -8,6 +8,8 @@ import com.dazzle.puzzlev.core.PuzzleRepository
 import com.dazzle.puzzlev.core.SettingsStore
 import com.dazzle.puzzlev.core.db.PuzzleRecord
 import com.dazzle.puzzlev.core.db.PuzzleStatus
+import com.dazzle.puzzlev.core.db.SavedHint
+import com.dazzle.puzzlev.core.review.LoggedMove
 import com.dazzle.puzzlev.engine.SearchLimits
 import com.dazzle.puzzlev.puzzles.sudoku.HintEngine
 import com.dazzle.puzzlev.puzzles.sudoku.HintKind
@@ -34,7 +36,9 @@ data class SudokuUiState(
     val loaded: Boolean = false,
     /** True when no unfinished Sudoku exists (e.g. the screen was opened without one). */
     val noPuzzle: Boolean = false,
-    val infoLine: String = "",
+    val title: String = "Sudoku",
+    /** Labelled rows for the "Game details" pop-up (difficulty, numbers, seed, ...). */
+    val details: List<Pair<String, String>> = emptyList(),
     val layout: SudokuLayout = SudokuLayout.CLASSIC,
     /** Display symbols for digits 1..size (digit d is shown as symbols[d - 1]). */
     val symbols: String = "123456789",
@@ -46,10 +50,14 @@ data class SudokuUiState(
     val moves: Int = 0,
     val elapsedMs: Long = 0,
     val message: String? = null,
+    /** The game is hidden behind the pause menu and the clock is stopped. */
+    val paused: Boolean = false,
     /** A hint is being computed (off the main thread; can be cancelled). */
     val busy: Boolean = false,
     val hintText: String? = null,
-    val hintCells: Set<Int> = emptySet()
+    val hintCells: Set<Int> = emptySet(),
+    /** Hints dismissed to "saved hints" (kept on disk until the game ends). */
+    val savedHints: List<SavedHint> = emptyList()
 )
 
 class SudokuViewModel(
@@ -65,7 +73,14 @@ class SudokuViewModel(
     private var selected: Int? = null
     private var message: String? = null
     private var playtimeMs = 0L
-    private var infoLine = ""
+    private var details: List<Pair<String, String>> = emptyList()
+
+    private var visible = false
+    private var paused = false
+    private var running = false
+    private var lastTick = 0L
+    private var ticker: Job? = null
+    private var moveSeq = 0
 
     // ---- hints / solver ----
     private var startGrid = IntArray(layout.cells)
@@ -75,11 +90,10 @@ class SudokuViewModel(
     private var busy = false
     private var hintText: String? = null
     private var hintCells: Set<Int> = emptySet()
-
-    private var visible = false
-    private var running = false
-    private var lastTick = 0L
-    private var ticker: Job? = null
+    /** True if dismissing the current hint should save it (new, conclusive hints only). */
+    private var hintSavable = false
+    private var savedHints: List<SavedHint> = emptyList()
+    private var savedHintsJob: Job? = null
 
     private val _ui = MutableStateFlow(SudokuUiState())
     val ui: StateFlow<SudokuUiState> = _ui.asStateFlow()
@@ -103,10 +117,35 @@ class SudokuViewModel(
         startTickerIfNeeded()
     }
 
+    /** Leaving the screen or the app: the game gets hidden behind the pause menu and the clock stops. */
     fun onScreenStop() {
         visible = false
+        val rec = record
+        if (rec != null && rec.status == PuzzleStatus.IN_PROGRESS && !paused) {
+            pause()
+        } else {
+            stopTicker()
+            persist()
+        }
+    }
+
+    // ---- pause ----
+
+    fun pause() {
+        if (record == null || paused) return
+        paused = true
+        hintJob?.cancel()
+        dismissHint()
         stopTicker()
         persist()
+        publish()
+    }
+
+    fun resume() {
+        if (!paused) return
+        paused = false
+        startTickerIfNeeded()
+        publish()
     }
 
     // ---- user actions ----
@@ -119,10 +158,12 @@ class SudokuViewModel(
     fun input(digit: Int) {
         val rec = record ?: return
         val sel = selected ?: return
-        if (rec.status != PuzzleStatus.IN_PROGRESS || givens[sel] || cells[sel] == digit) return
+        if (paused || rec.status != PuzzleStatus.IN_PROGRESS || givens[sel] || cells[sel] == digit) return
         cells[sel] = digit
         message = null
         clearHint()
+        accumulate()
+        logMove(rec, sel, digit, LoggedMove.SOURCE_PLAYER)
         record = rec.copy(moves = rec.moves + 1)
         publish()
         persist()
@@ -130,7 +171,7 @@ class SudokuViewModel(
 
     fun check() {
         val rec = record ?: return
-        if (rec.status != PuzzleStatus.IN_PROGRESS) return
+        if (paused || rec.status != PuzzleStatus.IN_PROGRESS) return
         accumulate()
         clearHint()
         when {
@@ -152,7 +193,7 @@ class SudokuViewModel(
     /** Runs a hint on a background thread. The answer is discarded if the grid changes meanwhile. */
     fun hint(kind: HintKind) {
         val rec = record ?: return
-        if (rec.status != PuzzleStatus.IN_PROGRESS || busy) return
+        if (paused || rec.status != PuzzleStatus.IN_PROGRESS || busy) return
         val request = HintRequest(
             kind = kind, layout = layout, symbols = symbols, grid = cells.copyOf(), start = startGrid.copyOf(),
             selected = selected, cache = cache, budgetSeconds = settings.solverBudgetSeconds.value
@@ -160,6 +201,7 @@ class SudokuViewModel(
         busy = true
         hintText = null
         hintCells = emptySet()
+        hintSavable = false
         message = null
         publish()
         hintJob = viewModelScope.launch {
@@ -183,6 +225,7 @@ class SudokuViewModel(
         if (hintJob?.isActive == true) {
             hintJob?.cancel()
             hintText = "Cancelled."
+            hintSavable = false
         }
     }
 
@@ -192,6 +235,7 @@ class SudokuViewModel(
             is HintOutcome.Message -> {
                 hintText = outcome.text
                 hintCells = outcome.cells
+                hintSavable = outcome.countsAsHint
                 outcome.select?.let { selected = it }
                 if (outcome.countsAsHint) record = rec.copy(hintsUsed = rec.hintsUsed + 1)
             }
@@ -201,19 +245,45 @@ class SudokuViewModel(
                     selected = outcome.cell
                     hintText = outcome.text
                     hintCells = setOf(outcome.cell)
+                    hintSavable = true
+                    accumulate()
+                    logMove(rec, outcome.cell, outcome.digit, LoggedMove.SOURCE_HINT)
                     record = rec.copy(hintsUsed = rec.hintsUsed + 1)
                 } else {
                     hintText = "The grid changed while I was thinking, so that hint was discarded."
+                    hintSavable = false
                 }
             }
         }
         persist()
     }
 
+    /** Dismiss button on the hint pop-up: the hint moves to "saved hints" (top-left) if it is a real hint. */
+    fun dismissHint() {
+        val text = hintText
+        val rec = record
+        if (hintSavable && text != null && rec != null) repo.saveHintAsync(rec.id, text, hintCells)
+        hintText = null
+        hintCells = emptySet()
+        hintSavable = false
+        publish()
+    }
+
+    /** Re-opens a saved hint (and re-highlights its cells). It stays saved. */
+    fun openSavedHint(hint: SavedHint) {
+        if (paused || busy) return
+        hintText = hint.text
+        hintCells = hint.cellSet()
+        hintSavable = false
+        publish()
+    }
+
+    /** Drops the current hint without saving (the grid it described has changed). */
     private fun clearHint() {
         hintJob?.cancel()
         hintText = null
         hintCells = emptySet()
+        hintSavable = false
     }
 
     /** Abandons the current puzzle and starts it again from its original starting grid. */
@@ -227,9 +297,33 @@ class SudokuViewModel(
         }
     }
 
+    /** Ends the game as abandoned. The caller navigates Home. */
+    fun giveUp() {
+        val rec = record ?: return
+        accumulate()
+        stopTicker()
+        clearHint()
+        record = rec.copy(status = PuzzleStatus.ABANDONED)
+        persist()
+        publish()
+    }
+
+    /** Saves everything; the game stays in progress and can be resumed. The caller navigates Home. */
+    fun saveAndQuit() {
+        accumulate()
+        stopTicker()
+        dismissHint()
+        persist()
+    }
+
     // ---- internals ----
 
-    private fun adopt(rec: PuzzleRecord) {
+    private fun logMove(rec: PuzzleRecord, cell: Int, digit: Int, source: String) {
+        moveSeq++
+        repo.appendMoveAsync(rec.id, moveSeq, cell, digit, source, playtimeMs)
+    }
+
+    private suspend fun adopt(rec: PuzzleRecord) {
         record = rec
         val info = SudokuPuzzleInfo.parse(rec.configJson)
         val state = SudokuSnapshot.fromJson(rec.currentStateJson).toIntArray()
@@ -245,16 +339,27 @@ class SudokuViewModel(
         hintJob?.cancel()
         hintText = null
         hintCells = emptySet()
+        hintSavable = false
         playtimeMs = rec.playtimeMs
-        infoLine = info.describe(rec.seed)
+        details = info.details(rec.seed, rec.generatorVersion)
         selected = null
         message = null
+        paused = false
+        moveSeq = repo.moveCount(rec.id)
+        savedHints = emptyList()
+        savedHintsJob?.cancel()
+        savedHintsJob = viewModelScope.launch {
+            repo.savedHints(rec.id).collect { list ->
+                savedHints = list
+                publish()
+            }
+        }
         publish()
     }
 
     private fun startTickerIfNeeded() {
         val rec = record ?: return
-        if (!visible || ticker != null || rec.status != PuzzleStatus.IN_PROGRESS) return
+        if (!visible || paused || ticker != null || rec.status != PuzzleStatus.IN_PROGRESS) return
         running = true
         lastTick = SystemClock.elapsedRealtime()
         ticker = viewModelScope.launch {
@@ -300,7 +405,7 @@ class SudokuViewModel(
         val rec = record
         _ui.value = SudokuUiState(
             loaded = rec != null,
-            infoLine = infoLine,
+            details = details,
             layout = layout,
             symbols = symbols,
             cells = cells.toList(),
@@ -311,9 +416,11 @@ class SudokuViewModel(
             moves = rec?.moves ?: 0,
             elapsedMs = playtimeMs,
             message = message,
+            paused = paused,
             busy = busy,
             hintText = hintText,
-            hintCells = hintCells
+            hintCells = hintCells,
+            savedHints = savedHints
         )
     }
 

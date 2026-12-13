@@ -13,3 +13,6 @@
 - Hints deliberately never compare the grid with the generator's stored solution (it is not even stored). Keep it that way when adding puzzle types: ask "is there any valid completion?", not "does it match the answer?".
 - `PossibilityAnalyzer` takes `enumerationCap` so tests can force the targeted-query path (cap 1) and check it against the enumeration path.
 - Solver counting uses extra unit-digit branching; the seeded random fill does not (so seeds keep reproducing). If the random fill is ever changed, bump `SudokuGenerator.VERSION`.
+- Every puzzle screen should wrap itself in `SecureWindow()` and `GameScaffold`, log moves via `repo.appendMoveAsync`, and keep saved hints/pausing semantics from `SudokuViewModel`. Review pages must stay non-secure.
+- The review needs only the starting grid plus the move log; keep move logging in step with any new puzzle type's input model.
+- Back on the game screen intentionally opens the pause menu; leaving requires Save & quit, Give up or Home (after solving).

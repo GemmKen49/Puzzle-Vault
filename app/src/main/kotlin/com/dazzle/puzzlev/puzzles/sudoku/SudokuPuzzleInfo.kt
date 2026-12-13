@@ -78,6 +78,36 @@ data class SudokuPuzzleInfo(
         return parts.joinToString(" · ").ifEmpty { "Sudoku" }
     }
 
+    /** Labelled rows for the "Game details" pop-up. */
+    fun details(seed: Long?, generatorVersion: Int? = null): List<Pair<String, String>> {
+        if (puzzleId == SudokuEngine.TEST_PUZZLE_ID) {
+            return listOf("Puzzle" to "Built-in test puzzle", "Grid" to "9×9", "Solutions" to "exactly one solution")
+        }
+        val spec = spec()
+        val rows = mutableListOf<Pair<String, String>>()
+        rows += "Grid" to spec.label
+        rows += "Variants" to if (spec.variants.isEmpty()) "None" else
+            SudokuVariant.entries.filter { it in spec.variants }.joinToString(" + ") { it.label }
+        val actual = Difficulty.fromLevel(actualGrade)
+        val requested = Difficulty.fromName(requestedDifficulty)
+        rows += "Difficulty" to when {
+            actual == null -> "Not graded (more than one solution allowed)"
+            requested != null && requested != actual && requestedClues == null -> "${actual.label} (requested ${requested.label})"
+            else -> actual.label
+        }
+        actualClues?.let { rows += "Starting numbers" to it.toString() }
+        val pol = solutionPolicy()
+        rows += "Solutions" to when {
+            solutionCount != null && pol.kind != PolicyKind.ANY -> pol.describe() + " (verified: $solutionCount)"
+            else -> pol.describe()
+        }
+        val sym = symbolString()
+        if (sym != "123456789".take(spec.size)) rows += "Symbols" to sym
+        rows += "Seed" to (seed?.toString() ?: "—")
+        generatorVersion?.let { rows += "Generator version" to it.toString() }
+        return rows
+    }
+
     companion object {
         fun parse(json: String): SudokuPuzzleInfo =
             try { decodeInfo(json) } catch (e: Exception) { SudokuPuzzleInfo() }

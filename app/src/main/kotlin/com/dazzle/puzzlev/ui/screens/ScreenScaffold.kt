@@ -17,6 +17,7 @@ fun ScreenScaffold(
     title: String,
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
 ) {
     Scaffold(
@@ -27,6 +28,7 @@ fun ScreenScaffold(
                 actions = actions
             )
         },
+        bottomBar = bottomBar,
         content = { inner -> content(inner) }
     )
 }

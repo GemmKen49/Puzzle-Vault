@@ -1,0 +1,68 @@
+package com.dazzle.puzzlev.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dazzle.puzzlev.core.PuzzleCatalog
+import com.dazzle.puzzlev.core.PuzzleRepository
+import com.dazzle.puzzlev.core.db.PuzzleRecord
+import com.dazzle.puzzlev.core.db.PuzzleStatus
+import com.dazzle.puzzlev.core.stats.Stats
+import com.dazzle.puzzlev.ui.formatDate
+import com.dazzle.puzzlev.ui.formatDuration
+
+fun statusLabel(status: String) = when (status) {
+    PuzzleStatus.SOLVED -> "Solved"
+    PuzzleStatus.ABANDONED -> "Abandoned"
+    else -> "In progress"
+}
+
+/** Everything for one puzzle type: its statistics, then every game ever played (tap one to review it). */
+@Composable
+fun GameHistoryScreen(typeId: String, repo: PuzzleRepository, onBack: () -> Unit, onOpen: (Long) -> Unit) {
+    val statsFlow = remember(typeId) { repo.statsOf(typeId) }
+    val gamesFlow = remember(typeId) { repo.historyOf(typeId) }
+    val stats by statsFlow.collectAsStateWithLifecycle(initialValue = Stats())
+    val games by gamesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    ScreenScaffold("${PuzzleCatalog.nameOf(typeId)} history", onBack) { inner ->
+        LazyColumn(
+            modifier = Modifier.padding(inner),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            item { StatRows(stats) }
+            item { Text("All games", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp)) }
+            if (games.isEmpty()) item { Text("No games yet.") }
+            items(games, key = { it.id }) { r -> GameRow(r) { onOpen(r.id) } }
+        }
+    }
+}
+
+@Composable
+fun GameRow(r: PuzzleRecord, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp)) {
+        Text(PuzzleCatalog.describe(r), style = MaterialTheme.typography.titleSmall)
+        Text(
+            "${statusLabel(r.status)} · ${formatDate(r.lastPlayedAt)}",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            "${formatDuration(r.playtimeMs)} · ${r.moves} moves · ${r.hintsUsed} hints",
+            style = MaterialTheme.typography.bodySmall
+        )
+        HorizontalDivider(Modifier.padding(top = 10.dp))
+    }
+}

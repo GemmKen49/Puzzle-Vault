@@ -8,6 +8,6 @@ import com.dazzle.puzzlev.core.db.AppDatabase
 class PuzzleVaultApp : Application() {
     // Manual DI: created lazily so nothing heavy loads at process start.
     val database by lazy { AppDatabase.create(this) }
-    val repository by lazy { PuzzleRepository(database.puzzleDao(), database.savedConfigDao()) }
+    val repository by lazy { PuzzleRepository(database.puzzleDao(), database.savedConfigDao(), database.gameLogDao()) }
     val settings by lazy { SettingsStore(this) }
 }

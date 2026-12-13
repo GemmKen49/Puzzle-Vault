@@ -1,4 +1,4 @@
-# Database schema (Room, version 2, file `puzzlevault.db`)
+# Database schema (Room, version 3, file `puzzlevault.db`)
 Schema JSON is exported to `app/schemas/` by the Room compiler.
 
 ## puzzle_record
@@ -35,3 +35,27 @@ Milestone 2 made no schema change.
 Unique index `index_saved_config_typeId_name` on (typeId, name).
 
 Migration 1 -> 2 (`AppDatabase.MIGRATION_1_2`) only creates this table and index; `puzzle_record` is untouched. There is no destructive-migration fallback.
+
+## game_move (added in version 3)
+| column | type | notes |
+|---|---|---|
+| id | INTEGER PK autoinc | |
+| recordId | INTEGER | the puzzle_record; no foreign key |
+| seq | INTEGER | 1-based order within the game |
+| cell | INTEGER | cell index, row-major |
+| digit | INTEGER | 0 = erase |
+| source | TEXT | PLAYER or HINT |
+| elapsedMs | INTEGER | play time at the move (pauses excluded) |
+Unique index `index_game_move_recordId_seq` on (recordId, seq).
+
+## saved_hint (added in version 3)
+| column | type | notes |
+|---|---|---|
+| id | INTEGER PK autoinc | |
+| recordId | INTEGER | |
+| text | TEXT | the hint as shown |
+| cells | TEXT | highlighted cells, comma separated |
+| createdAt | INTEGER | epoch ms |
+Index `index_saved_hint_recordId`. Rows are deleted when their game ends.
+
+Migration 2 -> 3 (`AppDatabase.MIGRATION_2_3`) only creates these tables and indexes.

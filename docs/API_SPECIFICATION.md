@@ -61,3 +61,10 @@ Adds in Milestone 3: `size`, `variants`, `symbols` (null = digits), `policy`, `p
 - `HintEngine.run(HintRequest, limits)` -> `HintOutcome.Message(text, cells, select, countsAsHint)` | `HintOutcome.Reveal(cell, digit, text)`. `HintKind`: PROGRESS, FORCED_CELL, REVEAL, TECHNIQUE, COUNT.
 - `SudokuLayout.unitName(index)`, `cellName(cell)` (1-based, human readable).
 - Settings: `SettingsStore.solverBudgetSeconds` (1..30, default 5).
+
+## Review and game-screen helpers (0.4.1)
+- `MoveReplay.gridAt(start, moves, count)`, `describe(move, size, symbols)` ("n at (x, y)", x = column, y = row, 1-based; "erase at ..."; " (hint)" suffix), `timeTaken(moves, index)`, `clock(ms)` (m:ss, h:mm:ss from one hour), `padColumns(size, boxCols)`.
+- `LoggedMove(cell, digit, source, elapsedMs)`.
+- `SudokuPuzzleInfo.details(seed, generatorVersion)`: labelled rows for the Game details pop-up.
+- `PuzzleCatalog.all / nameOf / describe(record)`.
+- `PuzzleRepository`: `appendMoveAsync`, `moves`, `moveCount`, `savedHints`, `saveHintAsync`, `statsOf(typeId)`, `historyOf(typeId)`, `record(id)`.
