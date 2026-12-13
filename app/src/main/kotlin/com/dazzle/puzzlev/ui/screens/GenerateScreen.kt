@@ -110,9 +110,14 @@ fun GenerateScreen(vm: GenerateViewModel, onBack: () -> Unit, onPlay: () -> Unit
 
             // ---- variants ----
             SectionTitle("Variants")
-            VariantRow(SudokuVariant.X, "Both long diagonals must also hold every number once.", form, busy, vm)
-            VariantRow(SudokuVariant.WINDOKU, "Four extra 3×3 windows (9×9 only).", form, busy, vm, enabled = form.size == 9)
-            VariantRow(SudokuVariant.ANTI_KNIGHT, "Cells a chess knight's move apart cannot match.", form, busy, vm)
+            // A variant is greyed out when ticking it would give a combination with no valid grids
+            // (e.g. Windoku on 4x4/6x6, or any third variant once two are ticked at 9x9).
+            val ticked = form.variantSet()
+            fun blockedReason(v: SudokuVariant): String? =
+                if (v in ticked) null else SudokuSpec.unsupportedReason(form.size, ticked + v)
+            VariantRow(SudokuVariant.X, "Both long diagonals must also hold every number once.", form, busy, vm, blockedReason(SudokuVariant.X))
+            VariantRow(SudokuVariant.WINDOKU, "Four extra 3×3 windows (9×9 only).", form, busy, vm, blockedReason(SudokuVariant.WINDOKU))
+            VariantRow(SudokuVariant.ANTI_KNIGHT, "Cells a chess knight's move apart cannot match.", form, busy, vm, blockedReason(SudokuVariant.ANTI_KNIGHT))
 
             // ---- symbols ----
             SectionTitle("Symbols")
@@ -254,10 +259,10 @@ private fun VariantRow(
     form: GeneratorForm,
     busy: Boolean,
     vm: GenerateViewModel,
-    enabled: Boolean = true
+    blockedReason: String?
 ) {
     val checked = variant in form.variantSet()
-    val active = enabled && !busy
+    val active = blockedReason == null && !busy
     Row(
         Modifier
             .fillMaxWidth()
@@ -266,8 +271,13 @@ private fun VariantRow(
     ) {
         Checkbox(checked = checked, onCheckedChange = null, enabled = active)
         Column(Modifier.padding(start = 12.dp)) {
-            Text(variant.label, style = MaterialTheme.typography.bodyLarge)
-            Text(description, style = MaterialTheme.typography.bodySmall)
+            val dim = if (active || busy && blockedReason == null) 1f else 0.5f
+            Text(variant.label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim))
+            Text(
+                blockedReason ?: description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim)
+            )
         }
     }
 }

@@ -57,6 +57,26 @@ object SudokuSolver {
         }
     }
 
+    /** Result of [enumerate]. [complete] is true only if the whole search tree was explored. */
+    class Enumeration(val solutions: List<IntArray>, val complete: Boolean, val stop: StopReason?)
+
+    /**
+     * Collects up to [max] distinct solutions. `complete && solutions.isEmpty()` proves that no
+     * solution exists; a stopped or capped search proves nothing beyond what it found.
+     */
+    fun enumerate(
+        layout: SudokuLayout,
+        grid: IntArray,
+        max: Int,
+        limits: SearchLimits = SearchLimits()
+    ): Enumeration {
+        require(max >= 1)
+        val found = ArrayList<IntArray>()
+        val s = Search(layout, grid, limits, null, max, found)
+        s.run()
+        return Enumeration(found, complete = s.stop == null && found.size < max, stop = s.stop)
+    }
+
     // ---- classic 9x9 convenience overloads (Milestone 2 API) ----
 
     fun countSolutions(grid: IntArray, limit: Int = 2, limits: SearchLimits = SearchLimits()): CountOutcome =
@@ -70,7 +90,8 @@ object SudokuSolver {
         grid: IntArray,
         private val limits: SearchLimits,
         private val rng: Random?,
-        private val maxSolutions: Int
+        private val maxSolutions: Int,
+        private val collect: MutableList<IntArray>? = null
     ) {
         private val n = layout.size
         private val cells = layout.cells
@@ -150,6 +171,7 @@ object SudokuSolver {
             if (best == -1) {
                 solutions++
                 if (first == null) first = g.copyOf()
+                collect?.add(g.copyOf())
                 return
             }
             if (bestCount == 0) return

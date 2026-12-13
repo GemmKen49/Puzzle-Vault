@@ -11,7 +11,8 @@ app/src/main/kotlin/com/dazzle/puzzlev/
   engine/      PuzzleEngine, SolveResult, SearchLimits (timeout/cancel budget)
   puzzles/sudoku/  SudokuSpec/SudokuLayout (size + variants -> units and peers), SolutionPolicy,
                    rules, snapshot (state JSON), puzzle info (config JSON), GeneratorForm + presets,
-                   SudokuSolver (backtracking), LogicSolver (technique grading), SudokuGenerator
+                   SudokuSolver (backtracking + enumeration), LogicSolver (technique grading), SudokuGenerator,
+                   PossibilityAnalyzer, SolutionCache, LogicSteps, HintEngine
   ui/          theme, screens, formatting
 app/src/test/  JVM unit tests (no Android dependencies)
 ```
@@ -43,3 +44,12 @@ Package boundaries stand in for modules; real Gradle modules arrive at Milestone
 19. **GeneratorForm** is the single description of everything on the New Sudoku screen. Presets, saved configurations and last-used settings are all `GeneratorForm` JSON.
 20. **Saved configurations** live in Room (`saved_config`, database version 2) via an explicit `MIGRATION_1_2`; there is no destructive fallback, so history is never wiped by a schema mismatch.
 21. **Accessibility options** (same-number highlight, number counter) are per-device preferences in `SettingsStore` and are edited on the Sudoku screen. The old Settings screen was removed because its only content moved.
+
+## Milestone 4 additions
+22. **Possibility-aware analysis** (`PossibilityAnalyzer`): the player's grid is a hypothesis, not a comparison against one stored solution. `completion()` answers "does at least one valid completion exist?": `Compatible(count, exact)`, `Contradiction`, or `Unknown(reason)`. A contradiction is reported only if two entries break a rule or a *completed* search found no completion. A timeout or cancel is always `Unknown`.
+23. **Forced values without storing every completion**: `analyze()` enumerates up to 64 completions; if the search finishes, whatever was never seen is impossible, so shared values are exact. For larger solution spaces it asks targeted questions ("is there a completion with this cell = d?") and learns from every solution it finds. A value is "forced" only when every other candidate was proven impossible. A budget cut-off returns a partial analysis that keeps everything already proven.
+24. **Hints** (`HintEngine`): progress check, highlight a forced cell (no value shown), reveal a forced value (refuses and lists the possible values if the cell is not forced, so no possibility is lost), technique hint (`LogicSteps` finds the next naked/hidden single, naming any pointing/claiming/naked-pair step it depends on), and count solutions of the starting puzzle (exact or "at least"). Hints run off the main thread, can be cancelled, and are discarded if the grid changes meanwhile.
+25. **Budgets**: one user setting (1-30 s, default 5) feeds `SearchLimits` for every hint; the generator keeps its own 30 s limit.
+26. **Cache** (`SolutionCache`): verified solutions of the starting puzzle, in memory for the session only (max 64). A cached solution that agrees with the player's entries proves compatibility with no search. The starting puzzle's verified solution count is cached too.
+27. **Hint accounting**: a hint adds to `hintsUsed` only when it gives a conclusive answer. Timeouts, cancellations, "nothing applies" and solution counting do not count.
+28. **UI**: options moved into a pop-up opened from a gear icon in the top bar (collapsible Accessibility and Solver sections). Variants that cannot be combined with the ones already ticked are greyed out on the New Sudoku screen.

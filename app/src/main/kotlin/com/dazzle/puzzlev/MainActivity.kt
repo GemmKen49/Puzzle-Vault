@@ -54,15 +54,18 @@ private fun AppNav(repo: PuzzleRepository, settings: SettingsStore) {
             )
         }
         composable("sudoku") {
-            val vm: SudokuViewModel = viewModel(factory = SudokuViewModel.Factory(repo))
+            val vm: SudokuViewModel = viewModel(factory = SudokuViewModel.Factory(repo, settings))
             val highlightSame by settings.highlightSameNumbers.collectAsStateWithLifecycle()
             val numberCounter by settings.numberCounter.collectAsStateWithLifecycle()
+            val budgetSeconds by settings.solverBudgetSeconds.collectAsStateWithLifecycle()
             SudokuScreen(
                 vm = vm,
                 highlightSame = highlightSame,
                 numberCounter = numberCounter,
                 onHighlightSameChange = settings::setHighlightSameNumbers,
                 onNumberCounterChange = settings::setNumberCounter,
+                budgetSeconds = budgetSeconds,
+                onBudgetChange = settings::setSolverBudgetSeconds,
                 onBack = { nav.popBackStack() },
                 onNewPuzzle = { nav.navigate("generate") }
             )

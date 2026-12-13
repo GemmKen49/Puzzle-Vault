@@ -70,6 +70,29 @@ class SudokuLayout private constructor(val spec: SudokuSpec) {
         peers = Array(cells) { peerSets[it].toIntArray() }
     }
 
+    /** Human-readable name of unit [index] (1-based numbering), e.g. "row 3", "box 5", "main diagonal". */
+    fun unitName(index: Int): String {
+        val n = size
+        val variants = spec.variants
+        return when {
+            index < n -> "row ${index + 1}"
+            index < 2 * n -> "column ${index - n + 1}"
+            index < 3 * n -> "box ${index - 2 * n + 1}"
+            else -> {
+                var k = index - 3 * n
+                if (SudokuVariant.X in variants) {
+                    if (k == 0) return "the main diagonal"
+                    if (k == 1) return "the anti-diagonal"
+                    k -= 2
+                }
+                "window ${k + 1}"
+            }
+        }
+    }
+
+    /** "row 4, column 7" (1-based). */
+    fun cellName(cell: Int): String = "row ${cell / size + 1}, column ${cell % size + 1}"
+
     companion object {
         private val cache = ConcurrentHashMap<SudokuSpec, SudokuLayout>()
 

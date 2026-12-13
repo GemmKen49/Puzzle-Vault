@@ -31,6 +31,20 @@ class SettingsStore(context: Context) {
         _numberCounter.value = enabled
     }
 
+    // ---- solver time budget (hints, analysis) ----
+
+    private val _solverBudgetSeconds = MutableStateFlow(
+        prefs.getInt(KEY_SOLVER_BUDGET, DEFAULT_BUDGET_SECONDS).coerceIn(MIN_BUDGET_SECONDS, MAX_BUDGET_SECONDS)
+    )
+    /** How long a hint may search before it gives up and says "unknown" (never "impossible"). */
+    val solverBudgetSeconds: StateFlow<Int> = _solverBudgetSeconds.asStateFlow()
+
+    fun setSolverBudgetSeconds(seconds: Int) {
+        val v = seconds.coerceIn(MIN_BUDGET_SECONDS, MAX_BUDGET_SECONDS)
+        prefs.edit().putInt(KEY_SOLVER_BUDGET, v).apply()
+        _solverBudgetSeconds.value = v
+    }
+
     // ---- last-used generator form ----
 
     /** Last-used form; falls back to the Milestone 2 individual keys, then to defaults. */
@@ -47,13 +61,17 @@ class SettingsStore(context: Context) {
         prefs.edit().putString(KEY_GEN_FORM, form.toJson()).apply()
     }
 
-    private companion object {
-        const val KEY_HIGHLIGHT_SAME = "highlight_same_numbers"
-        const val KEY_NUMBER_COUNTER = "number_counter"
-        const val KEY_GEN_FORM = "gen_form_v1"
+    companion object {
+        const val MIN_BUDGET_SECONDS = 1
+        const val MAX_BUDGET_SECONDS = 30
+        const val DEFAULT_BUDGET_SECONDS = 5
+        private const val KEY_SOLVER_BUDGET = "solver_budget_seconds"
+        private const val KEY_HIGHLIGHT_SAME = "highlight_same_numbers"
+        private const val KEY_NUMBER_COUNTER = "number_counter"
+        private const val KEY_GEN_FORM = "gen_form_v1"
         // Milestone 2 keys, read once as a fallback:
-        const val KEY_GEN_DIFFICULTY = "gen_difficulty"
-        const val KEY_GEN_AUTO = "gen_auto_clues"
-        const val KEY_GEN_CLUES = "gen_clues"
+        private const val KEY_GEN_DIFFICULTY = "gen_difficulty"
+        private const val KEY_GEN_AUTO = "gen_auto_clues"
+        private const val KEY_GEN_CLUES = "gen_clues"
     }
 }

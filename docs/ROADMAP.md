@@ -2,8 +2,8 @@
 - M0 Project design - done
 - M1 First working Android app - done (built and confirmed working)
 - M2 Basic Sudoku generator - done (built and confirmed working)
-- M3 Advanced Sudoku configuration - **code delivered, awaiting build report**
-- M4 Solver and hint infrastructure
+- M3 Advanced Sudoku configuration - done (built and confirmed working)
+- M4 Solver and hint infrastructure - **code delivered, awaiting build report**
 - M5 Akari
 - M6 Water Sort
 - M7 Shared statistics and history

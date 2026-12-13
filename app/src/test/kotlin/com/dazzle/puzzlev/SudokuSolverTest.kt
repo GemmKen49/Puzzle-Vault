@@ -95,4 +95,30 @@ class SudokuSolverTest {
         assertTrue(!a.contentEquals(c))
         assertTrue(SudokuRules.isSolved(a))
     }
+
+    @Test
+    fun enumerateCollectsDistinctSolutionsAndReportsCompleteness() {
+        val e = SudokuSolver.enumerate(com.dazzle.puzzlev.puzzles.sudoku.SudokuLayout.CLASSIC, IntArray(CELLS), 5)
+        assertEquals(5, e.solutions.size)
+        assertTrue(!e.complete)
+        assertEquals(5, e.solutions.map { it.joinToString("") }.toSet().size)
+        e.solutions.forEach { assertTrue(SudokuRules.isSolved(it)) }
+
+        val unique = SudokuSolver.enumerate(com.dazzle.puzzlev.puzzles.sudoku.SudokuLayout.CLASSIC, puzzle, 5)
+        assertEquals(1, unique.solutions.size)
+        assertTrue(unique.complete)
+    }
+
+    @Test
+    fun enumerateProvesImpossibilityOnlyWhenComplete() {
+        val g = IntArray(CELLS); g[0] = 5; g[1] = 5
+        val none = SudokuSolver.enumerate(com.dazzle.puzzlev.puzzles.sudoku.SudokuLayout.CLASSIC, g, 3)
+        assertTrue(none.solutions.isEmpty() && none.complete)
+
+        val expired = SudokuSolver.enumerate(
+            com.dazzle.puzzlev.puzzles.sudoku.SudokuLayout.CLASSIC, puzzle, 3, SearchLimits(deadlineNanos = System.nanoTime() - 1)
+        )
+        assertTrue(expired.solutions.isEmpty() && !expired.complete)
+        assertEquals(com.dazzle.puzzlev.engine.StopReason.TIMED_OUT, expired.stop)
+    }
 }

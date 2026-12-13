@@ -1,4 +1,15 @@
 # Changelog
+## 0.4.0-m4
+- Gear icon in the top bar of the game opens an Options pop-up with collapsible "Accessibility" (highlight same numbers, number counter) and "Solver" (hint time limit, 1-30 s) sections. The old bottom section is gone.
+- New Hint menu: progress check, highlight a forced cell, reveal a forced value, technique hint, count solutions of the starting puzzle.
+- Possibility-aware solver: contradiction only when proven, timeouts and cancels reported as "could not decide", partial results kept, no judgement against a single arbitrary solution.
+- Multiple-solution handling: hints work for puzzles with several or many solutions; reveal refuses to pick a value that is not forced.
+- Session cache of verified solutions; solution enumeration in the solver.
+- Variants that cannot be combined with the ones already ticked are greyed out (with the reason) on the New Sudoku screen.
+- Hints are counted in the "hints used" statistic when they give a conclusive answer.
+- No database change (still version 2).
+- Tests: enumeration, possibility analysis (both strategies), cache, logic steps, hint engine.
+
 ## 0.3.0-m3
 - Grid sizes 4x4, 6x6 (2x3 boxes) and 9x9.
 - Variants: X-Sudoku, Windoku (9x9) and Anti-knight, combinable where valid; invalid combinations are refused with a reason.

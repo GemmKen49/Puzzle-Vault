@@ -86,4 +86,18 @@ class SudokuLayoutTest {
         assertNotNull(SudokuSpec.unsupportedReason(9, SudokuVariant.entries.toSet()))
         assertNotNull(SudokuSpec.unsupportedReason(5, emptySet()))
     }
+
+    @Test
+    fun unitsAndCellsHaveReadableNames() {
+        val l = layout(9, SudokuVariant.X, SudokuVariant.WINDOKU)
+        assertEquals("row 1", l.unitName(0))
+        assertEquals("column 3", l.unitName(9 + 2))
+        assertEquals("box 5", l.unitName(18 + 4))
+        assertEquals("the main diagonal", l.unitName(27))
+        assertEquals("the anti-diagonal", l.unitName(28))
+        assertEquals("window 1", l.unitName(29))
+        assertEquals("window 4", l.unitName(32))
+        assertEquals("window 1", layout(9, SudokuVariant.WINDOKU).unitName(27))
+        assertEquals("row 4, column 7", l.cellName(3 * 9 + 6))
+    }
 }

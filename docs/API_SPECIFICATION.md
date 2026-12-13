@@ -51,3 +51,13 @@ All take a `SudokuLayout` first (`SudokuRules.conflicts(layout, cells)`, `Sudoku
 
 ## Sudoku config JSON (`SudokuPuzzleInfo`, version 1; all fields optional)
 Adds in Milestone 3: `size`, `variants`, `symbols` (null = digits), `policy`, `policyMin`, `policyMax`, `solutionCount`. Records without them are classic 9x9 digit puzzles with exactly one solution.
+
+## Milestone 4: solver and hints
+- `SudokuSolver.enumerate(layout, grid, max, limits): Enumeration(solutions, complete, stop)`. `complete && solutions.isEmpty()` proves no completion exists; a stopped or capped search proves nothing else.
+- `PossibilityAnalyzer.completion(layout, grid, cache, limits, maxCount)` -> `Compatible(count, exact)` | `Contradiction(byRules, conflictingCells)` | `Unknown(reason)`.
+- `PossibilityAnalyzer.analyze(layout, grid, cache, limits, onlyCells?, enumerationCap)` -> `Found(Possibilities)` | `Contradiction` | `Unknown`. `Possibilities`: `feasible[cell]`, `impossible[cell]` (digit bitmasks), `forcedValue(cell)`, `forcedCells()`, `possibleDigits(cell)`, `complete`, `stop`.
+- `SolutionCache(layout, start)`: `add` (verifies rules and agreement with the starting puzzle), `findCompatible(grid)`, `startCount`.
+- `LogicSteps.next(layout, grid, maxLevel)` -> `Step(cell, digit, technique, unit, prerequisites)`; `Technique`, `Elimination`.
+- `HintEngine.run(HintRequest, limits)` -> `HintOutcome.Message(text, cells, select, countsAsHint)` | `HintOutcome.Reveal(cell, digit, text)`. `HintKind`: PROGRESS, FORCED_CELL, REVEAL, TECHNIQUE, COUNT.
+- `SudokuLayout.unitName(index)`, `cellName(cell)` (1-based, human readable).
+- Settings: `SettingsStore.solverBudgetSeconds` (1..30, default 5).

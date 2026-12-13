@@ -10,3 +10,6 @@
 - `SudokuSpec.unsupportedReason` encodes solver-tested facts; re-test the matrix if variants or sizes are added.
 - Changing generator output for an existing config (including the Difficulty/auto-clue rules) requires bumping `SudokuGenerator.VERSION`; the search optimisations in M3 deliberately did not.
 - Deleting a saved configuration or preset never touches history; presets are code, saved configurations are data.
+- Hints deliberately never compare the grid with the generator's stored solution (it is not even stored). Keep it that way when adding puzzle types: ask "is there any valid completion?", not "does it match the answer?".
+- `PossibilityAnalyzer` takes `enumerationCap` so tests can force the targeted-query path (cap 1) and check it against the enumeration path.
+- Solver counting uses extra unit-digit branching; the seeded random fill does not (so seeds keep reproducing). If the random fill is ever changed, bump `SudokuGenerator.VERSION`.

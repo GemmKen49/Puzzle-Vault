@@ -12,15 +12,24 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,7 +53,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dazzle.puzzlev.core.SettingsStore
 import com.dazzle.puzzlev.core.db.PuzzleStatus
+import com.dazzle.puzzlev.puzzles.sudoku.HintKind
 import com.dazzle.puzzlev.ui.formatDuration
 
 @Composable
@@ -54,6 +65,8 @@ fun SudokuScreen(
     numberCounter: Boolean,
     onHighlightSameChange: (Boolean) -> Unit,
     onNumberCounterChange: (Boolean) -> Unit,
+    budgetSeconds: Int,
+    onBudgetChange: (Int) -> Unit,
     onBack: () -> Unit,
     onNewPuzzle: () -> Unit
 ) {
@@ -76,7 +89,20 @@ fun SudokuScreen(
         }
     }
 
-    ScreenScaffold("Sudoku", onBack) { inner ->
+    ScreenScaffold(
+        title = "Sudoku",
+        onBack = onBack,
+        actions = {
+            OptionsMenuButton(
+                highlightSame = highlightSame,
+                numberCounter = numberCounter,
+                onHighlightSameChange = onHighlightSameChange,
+                onNumberCounterChange = onNumberCounterChange,
+                budgetSeconds = budgetSeconds,
+                onBudgetChange = onBudgetChange
+            )
+        }
+    ) { inner ->
         if (ui.noPuzzle) {
             Column(Modifier.padding(inner).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("No puzzle in progress.")
@@ -102,20 +128,44 @@ fun SudokuScreen(
             SudokuGrid(ui, highlightSame = highlightSame, onSelect = vm::select)
 
             val finished = ui.status == PuzzleStatus.SOLVED
-            Text(
-                text = when {
-                    finished -> "Solved in ${formatDuration(ui.elapsedMs)} with ${ui.moves} moves."
-                    else -> ui.message ?: " "
-                },
-                color = if (finished) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-            )
+            if (ui.busy) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator(modifier = Modifier.padding(4.dp))
+                    Text("Thinking (up to $budgetSeconds s)…", modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = vm::cancelHint) { Text("Cancel") }
+                }
+            } else if (ui.hintText != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        ui.hintText!!,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            } else {
+                Text(
+                    text = when {
+                        finished -> "Solved in ${formatDuration(ui.elapsedMs)} with ${ui.moves} moves."
+                        else -> ui.message ?: " "
+                    },
+                    color = if (finished) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+            }
+            if (finished && ui.hintText != null) {
+                Text("Solved in ${formatDuration(ui.elapsedMs)} with ${ui.moves} moves.", color = MaterialTheme.colorScheme.primary)
+            }
 
             NumberPad(ui, enabled = !finished, showCounter = numberCounter, onDigit = vm::input)
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = vm::check, enabled = !finished, modifier = Modifier.weight(1f)) {
+                Button(onClick = vm::check, enabled = !finished && !ui.busy, modifier = Modifier.weight(1f)) {
                     Text("Check")
                 }
+                HintMenuButton(enabled = !finished && !ui.busy, onHint = vm::hint, modifier = Modifier.weight(1f))
                 if (finished) {
                     OutlinedButton(onClick = onNewPuzzle, modifier = Modifier.weight(1f)) { Text("New puzzle") }
                 } else {
@@ -125,41 +175,100 @@ fun SudokuScreen(
             if (!finished) {
                 TextButton(onClick = onNewPuzzle, modifier = Modifier.fillMaxWidth()) { Text("New puzzle") }
             }
+        }
+    }
+}
 
-            AccessibilitySection(
-                highlightSame = highlightSame,
-                numberCounter = numberCounter,
-                onHighlightSameChange = onHighlightSameChange,
-                onNumberCounterChange = onNumberCounterChange
+/** Hint button with its menu of hint types. */
+@Composable
+private fun HintMenuButton(enabled: Boolean, onHint: (HintKind) -> Unit, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text("Hint ▾")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            val solving = listOf(
+                "Progress check" to HintKind.PROGRESS,
+                "Highlight a forced cell" to HintKind.FORCED_CELL,
+                "Reveal a forced value" to HintKind.REVEAL,
+                "Technique hint" to HintKind.TECHNIQUE
+            )
+            for ((label, kind) in solving) {
+                DropdownMenuItem(text = { Text(label) }, onClick = { open = false; onHint(kind) })
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("Count solutions (starting puzzle)") },
+                onClick = { open = false; onHint(HintKind.COUNT) }
             )
         }
     }
 }
 
+/** Gear button in the top bar; opens the options pop-up. */
 @Composable
-private fun AccessibilitySection(
+private fun OptionsMenuButton(
     highlightSame: Boolean,
     numberCounter: Boolean,
     onHighlightSameChange: (Boolean) -> Unit,
-    onNumberCounterChange: (Boolean) -> Unit
+    onNumberCounterChange: (Boolean) -> Unit,
+    budgetSeconds: Int,
+    onBudgetChange: (Int) -> Unit
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-                .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Accessibility", style = MaterialTheme.typography.titleMedium)
-            Text(if (expanded) "▾" else "▸", style = MaterialTheme.typography.titleMedium)
-        }
-        if (expanded) {
-            CheckRow("Highlight same numbers", highlightSame, onHighlightSameChange)
-            CheckRow("Number counter (how many of each number are left)", numberCounter, onNumberCounterChange)
-        }
+    var open by rememberSaveable { mutableStateOf(false) }
+    // Section expansion is remembered while the screen lives, so reopening the pop-up keeps your choice.
+    var accessibilityOpen by rememberSaveable { mutableStateOf(false) }
+    var solverOpen by rememberSaveable { mutableStateOf(false) }
+
+    IconButton(onClick = { open = true }) {
+        Text("⚙\uFE0E", fontSize = 24.sp)
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+            title = { Text("Options") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    CollapsibleHeader("Accessibility", accessibilityOpen) { accessibilityOpen = !accessibilityOpen }
+                    if (accessibilityOpen) {
+                        CheckRow("Highlight same numbers", highlightSame, onHighlightSameChange)
+                        CheckRow("Number counter (how many of each number are left)", numberCounter, onNumberCounterChange)
+                    }
+                    HorizontalDivider()
+                    CollapsibleHeader("Solver", solverOpen) { solverOpen = !solverOpen }
+                    if (solverOpen) {
+                        Text("Time limit for hints: $budgetSeconds s", style = MaterialTheme.typography.bodyLarge)
+                        Slider(
+                            value = budgetSeconds.toFloat(),
+                            onValueChange = { onBudgetChange(it.toInt()) },
+                            valueRange = SettingsStore.MIN_BUDGET_SECONDS.toFloat()..SettingsStore.MAX_BUDGET_SECONDS.toFloat(),
+                            steps = SettingsStore.MAX_BUDGET_SECONDS - SettingsStore.MIN_BUDGET_SECONDS - 1
+                        )
+                        Text(
+                            "If a hint needs longer, it stops and says it could not decide. That never means a move is wrong.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun CollapsibleHeader(title: String, expanded: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(if (expanded) "▾" else "▸", style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -188,6 +297,7 @@ private fun SudokuGrid(ui: SudokuUiState, highlightSame: Boolean, onSelect: (Int
     val sameBg = MaterialTheme.colorScheme.tertiaryContainer
     val baseBg = MaterialTheme.colorScheme.surface
     val variantBg = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f).compositeOver(baseBg)
+    val hintBg = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.55f).compositeOver(baseBg)
     val selectedValue = ui.selected?.let { ui.cells[it] } ?: 0
     val fontSize = when (n) { 4 -> 32.sp; 6 -> 26.sp; else -> 20.sp }
 
@@ -212,6 +322,7 @@ private fun SudokuGrid(ui: SudokuUiState, highlightSame: Boolean, onSelect: (Int
                     val bg: Color = when {
                         i in ui.conflicts -> errorBg
                         sel == i -> selectedBg
+                        i in ui.hintCells -> hintBg
                         highlightSame && selectedValue != 0 && ui.cells[i] == selectedValue -> sameBg
                         peerFlags[i] -> peerBg
                         layout.shaded[i] -> variantBg

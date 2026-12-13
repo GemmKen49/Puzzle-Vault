@@ -5,13 +5,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dazzle.puzzlev.core.PuzzleRepository
+import com.dazzle.puzzlev.core.SettingsStore
 import com.dazzle.puzzlev.core.db.PuzzleRecord
 import com.dazzle.puzzlev.core.db.PuzzleStatus
+import com.dazzle.puzzlev.engine.SearchLimits
+import com.dazzle.puzzlev.puzzles.sudoku.HintEngine
+import com.dazzle.puzzlev.puzzles.sudoku.HintKind
+import com.dazzle.puzzlev.puzzles.sudoku.HintOutcome
+import com.dazzle.puzzlev.puzzles.sudoku.HintRequest
+import com.dazzle.puzzlev.puzzles.sudoku.SolutionCache
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuLayout
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuPuzzleInfo
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuRules
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuSnapshot
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuSpec
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class SudokuUiState(
     val loaded: Boolean = false,
@@ -35,10 +45,17 @@ data class SudokuUiState(
     val status: String = PuzzleStatus.IN_PROGRESS,
     val moves: Int = 0,
     val elapsedMs: Long = 0,
-    val message: String? = null
+    val message: String? = null,
+    /** A hint is being computed (off the main thread; can be cancelled). */
+    val busy: Boolean = false,
+    val hintText: String? = null,
+    val hintCells: Set<Int> = emptySet()
 )
 
-class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
+class SudokuViewModel(
+    private val repo: PuzzleRepository,
+    private val settings: SettingsStore
+) : ViewModel() {
 
     private var record: PuzzleRecord? = null
     private var layout = SudokuLayout.CLASSIC
@@ -49,6 +66,15 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
     private var message: String? = null
     private var playtimeMs = 0L
     private var infoLine = ""
+
+    // ---- hints / solver ----
+    private var startGrid = IntArray(layout.cells)
+    /** Verified solutions of this puzzle, kept in memory for the session only. */
+    private var cache = SolutionCache(layout, startGrid)
+    private var hintJob: Job? = null
+    private var busy = false
+    private var hintText: String? = null
+    private var hintCells: Set<Int> = emptySet()
 
     private var visible = false
     private var running = false
@@ -96,6 +122,7 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
         if (rec.status != PuzzleStatus.IN_PROGRESS || givens[sel] || cells[sel] == digit) return
         cells[sel] = digit
         message = null
+        clearHint()
         record = rec.copy(moves = rec.moves + 1)
         publish()
         persist()
@@ -105,6 +132,7 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
         val rec = record ?: return
         if (rec.status != PuzzleStatus.IN_PROGRESS) return
         accumulate()
+        clearHint()
         when {
             SudokuRules.conflicts(layout, cells).isNotEmpty() ->
                 message = "Conflicts found — highlighted in red."
@@ -119,6 +147,73 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
         }
         publish()
         persist()
+    }
+
+    /** Runs a hint on a background thread. The answer is discarded if the grid changes meanwhile. */
+    fun hint(kind: HintKind) {
+        val rec = record ?: return
+        if (rec.status != PuzzleStatus.IN_PROGRESS || busy) return
+        val request = HintRequest(
+            kind = kind, layout = layout, symbols = symbols, grid = cells.copyOf(), start = startGrid.copyOf(),
+            selected = selected, cache = cache, budgetSeconds = settings.solverBudgetSeconds.value
+        )
+        busy = true
+        hintText = null
+        hintCells = emptySet()
+        message = null
+        publish()
+        hintJob = viewModelScope.launch {
+            try {
+                val outcome = withContext(Dispatchers.Default) {
+                    HintEngine.run(request, SearchLimits.withTimeoutMs(request.budgetSeconds * 1000L) { !isActive })
+                }
+                applyHint(outcome)
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                busy = false
+                hintJob = null
+                publish()
+            }
+        }
+    }
+
+    /** Cancel button: stops the search and says so. (Editing the grid also cancels, silently.) */
+    fun cancelHint() {
+        if (hintJob?.isActive == true) {
+            hintJob?.cancel()
+            hintText = "Cancelled."
+        }
+    }
+
+    private fun applyHint(outcome: HintOutcome) {
+        val rec = record ?: return
+        when (outcome) {
+            is HintOutcome.Message -> {
+                hintText = outcome.text
+                hintCells = outcome.cells
+                outcome.select?.let { selected = it }
+                if (outcome.countsAsHint) record = rec.copy(hintsUsed = rec.hintsUsed + 1)
+            }
+            is HintOutcome.Reveal -> {
+                if (cells[outcome.cell] == 0 && !givens[outcome.cell]) {
+                    cells[outcome.cell] = outcome.digit
+                    selected = outcome.cell
+                    hintText = outcome.text
+                    hintCells = setOf(outcome.cell)
+                    record = rec.copy(hintsUsed = rec.hintsUsed + 1)
+                } else {
+                    hintText = "The grid changed while I was thinking, so that hint was discarded."
+                }
+            }
+        }
+        persist()
+    }
+
+    private fun clearHint() {
+        hintJob?.cancel()
+        hintText = null
+        hintCells = emptySet()
     }
 
     /** Abandons the current puzzle and starts it again from its original starting grid. */
@@ -144,9 +239,12 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
         layout = SudokuLayout.of(spec)
         symbols = info.symbolString().takeIf { it.length == layout.size } ?: "123456789".take(layout.size)
         cells = state
-        givens = SudokuSnapshot.fromJson(rec.startStateJson).toIntArray().let { start ->
-            BooleanArray(layout.cells) { start[it] != 0 }
-        }
+        startGrid = SudokuSnapshot.fromJson(rec.startStateJson).toIntArray()
+        givens = BooleanArray(layout.cells) { startGrid[it] != 0 }
+        cache = SolutionCache(layout, startGrid)
+        hintJob?.cancel()
+        hintText = null
+        hintCells = emptySet()
         playtimeMs = rec.playtimeMs
         infoLine = info.describe(rec.seed)
         selected = null
@@ -212,12 +310,15 @@ class SudokuViewModel(private val repo: PuzzleRepository) : ViewModel() {
             status = rec?.status ?: PuzzleStatus.IN_PROGRESS,
             moves = rec?.moves ?: 0,
             elapsedMs = playtimeMs,
-            message = message
+            message = message,
+            busy = busy,
+            hintText = hintText,
+            hintCells = hintCells
         )
     }
 
-    class Factory(private val repo: PuzzleRepository) : ViewModelProvider.Factory {
+    class Factory(private val repo: PuzzleRepository, private val settings: SettingsStore) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = SudokuViewModel(repo) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = SudokuViewModel(repo, settings) as T
     }
 }
