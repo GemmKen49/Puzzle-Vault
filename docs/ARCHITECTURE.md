@@ -62,3 +62,9 @@ Package boundaries stand in for modules; real Gradle modules arrive at Milestone
 33. **Saved hints** (`saved_hint`) are written when a hint pop-up is dismissed and deleted in the same write that ends the game (solved, give up, restart, new puzzle). Only conclusive hints are saved; timeouts, cancellations, "nothing applies" and solution counts are not.
 34. **Statistics** are derived per puzzle type by SQL aggregates; `PuzzleCatalog` lists the types that exist, and each gets a row -> history page -> review page. Adding a puzzle type means adding a catalog entry.
 35. **Database version 3** via `MIGRATION_2_3` (creates both tables and their indexes); still no destructive fallback.
+
+## Win screen, review rules and Home (0.4.2)
+36. **Win screen**: when a puzzle is solved the board is replaced by a result screen (still a secure window): "Solved!", game name and seed, total time / moves / hints, "Show more details" (game + performance rows from `GameSummary`), New game, Review game, Home and a small retry button (restarts the same puzzle). `GameSummary` is the single source of the numbers shown here and on the review page.
+37. **Review only for finished games**: `GameSummary.isReviewable` (solved or abandoned). History rows for games in progress are shown but not tappable, and the review screen refuses an in-progress record, so a running game can never be peeked at through review.
+38. **Home** lists `PuzzleCatalog` entries as picture rows (`banner_<game>` drawable, replaceable). Tapping resumes the game in progress or opens that game's New game screen. Statistics and History sit above the list.
+39. `PuzzleRepository.moves()` takes the write lock first, so the winning move is always included when the win stats are built.

@@ -1,4 +1,11 @@
 # Changelog
+## 0.4.2
+- Win screen after solving: "Solved!" at the top centre, game name and seed, "Show more details" pop-up with the full stats, total time / total moves / hints used, then New game | Review game, and Home with a small retry icon beside it (restarts the same puzzle).
+- Match review is only available for solved or abandoned games. Games in progress are listed (labelled) but not tappable, and the review page refuses them.
+- History and per-game history rows now show the game name above the description.
+- Home is a list of game rows with a large clipped banner picture and the game name (Sudoku for now). Tapping resumes a game in progress or opens New Sudoku. Statistics (left) and History (right) buttons sit above the list.
+- Win-screen stats are built from the same `GameSummary` as the review page. Tests added for it.
+
 ## 0.4.1
 - Anti-screenshot and hidden recent-apps preview while a puzzle is open (not on review pages).
 - New game layout: digit keypad on the left shaped like the box (2x2 for 4x4, 3x2 for 6x6, 3x3 for 9x9), Erase / Hint / Check stacked on the right; the number counter badge is kept.

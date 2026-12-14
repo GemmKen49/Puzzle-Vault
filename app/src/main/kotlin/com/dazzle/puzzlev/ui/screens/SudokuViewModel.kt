@@ -9,6 +9,7 @@ import com.dazzle.puzzlev.core.SettingsStore
 import com.dazzle.puzzlev.core.db.PuzzleRecord
 import com.dazzle.puzzlev.core.db.PuzzleStatus
 import com.dazzle.puzzlev.core.db.SavedHint
+import com.dazzle.puzzlev.core.review.GameSummary
 import com.dazzle.puzzlev.core.review.LoggedMove
 import com.dazzle.puzzlev.engine.SearchLimits
 import com.dazzle.puzzlev.puzzles.sudoku.HintEngine
@@ -21,6 +22,7 @@ import com.dazzle.puzzlev.puzzles.sudoku.SudokuPuzzleInfo
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuRules
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuSnapshot
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuSpec
+import com.dazzle.puzzlev.ui.formatDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +39,11 @@ data class SudokuUiState(
     /** True when no unfinished Sudoku exists (e.g. the screen was opened without one). */
     val noPuzzle: Boolean = false,
     val title: String = "Sudoku",
+    val recordId: Long = -1,
+    val seed: Long? = null,
+    val hintsUsed: Int = 0,
+    /** Full performance rows for the win pop-up ("Show more details"); filled in shortly after solving. */
+    val performance: List<Pair<String, String>> = emptyList(),
     /** Labelled rows for the "Game details" pop-up (difficulty, numbers, seed, ...). */
     val details: List<Pair<String, String>> = emptyList(),
     val layout: SudokuLayout = SudokuLayout.CLASSIC,
@@ -74,6 +81,7 @@ class SudokuViewModel(
     private var message: String? = null
     private var playtimeMs = 0L
     private var details: List<Pair<String, String>> = emptyList()
+    private var performance: List<Pair<String, String>> = emptyList()
 
     private var visible = false
     private var paused = false
@@ -188,6 +196,20 @@ class SudokuViewModel(
         }
         publish()
         persist()
+        if (record?.status == PuzzleStatus.SOLVED) buildPerformance()
+    }
+
+    /** Collects the full stats for the win pop-up (waits for the last moves to be written first). */
+    private fun buildPerformance() {
+        val rec = record ?: return
+        viewModelScope.launch {
+            val moves = repo.moves(rec.id)
+            performance = GameSummary.performance(
+                rec.status, rec.playtimeMs, rec.moves, rec.hintsUsed, rec.createdAt, rec.lastPlayedAt,
+                rec.completedAt, moves, ::formatDate
+            )
+            publish()
+        }
     }
 
     /** Runs a hint on a background thread. The answer is discarded if the grid changes meanwhile. */
@@ -342,6 +364,7 @@ class SudokuViewModel(
         hintSavable = false
         playtimeMs = rec.playtimeMs
         details = info.details(rec.seed, rec.generatorVersion)
+        performance = emptyList()
         selected = null
         message = null
         paused = false
@@ -405,6 +428,10 @@ class SudokuViewModel(
         val rec = record
         _ui.value = SudokuUiState(
             loaded = rec != null,
+            recordId = rec?.id ?: -1,
+            seed = rec?.seed,
+            hintsUsed = rec?.hintsUsed ?: 0,
+            performance = performance,
             details = details,
             layout = layout,
             symbols = symbols,

@@ -43,10 +43,11 @@ private fun AppNav(repo: PuzzleRepository, settings: SettingsStore) {
         composable("home") {
             HomeScreen(
                 repo = repo,
-                onResumeSudoku = { nav.navigate("sudoku") },
-                onNewSudoku = { nav.navigate("generate") },
                 onStats = { nav.navigate("stats") },
-                onHistory = { nav.navigate("history") }
+                onHistory = { nav.navigate("history") },
+                // Only Sudoku exists so far; other puzzle types will get their own routes.
+                onResume = { nav.navigate("sudoku") },
+                onNewGame = { nav.navigate("generate") }
             )
         }
         composable("generate") {
@@ -72,7 +73,8 @@ private fun AppNav(repo: PuzzleRepository, settings: SettingsStore) {
                 budgetSeconds = budgetSeconds,
                 onBudgetChange = settings::setSolverBudgetSeconds,
                 onHome = { nav.popBackStack("home", false) },
-                onNewGame = { nav.navigate("generate") }
+                onNewGame = { nav.navigate("generate") },
+                onReview = { id -> nav.navigate("review/$id") }
             )
         }
         composable("stats") {

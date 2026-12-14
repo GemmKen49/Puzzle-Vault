@@ -68,3 +68,7 @@ Adds in Milestone 3: `size`, `variants`, `symbols` (null = digits), `policy`, `p
 - `SudokuPuzzleInfo.details(seed, generatorVersion)`: labelled rows for the Game details pop-up.
 - `PuzzleCatalog.all / nameOf / describe(record)`.
 - `PuzzleRepository`: `appendMoveAsync`, `moves`, `moveCount`, `savedHints`, `saveHintAsync`, `statsOf(typeId)`, `historyOf(typeId)`, `record(id)`.
+
+## 0.4.2
+- `GameSummary.statusLabel(status)`, `isReviewable(status)`, `performance(status, playtimeMs, moveCount, hintsUsed, createdAt, lastPlayedAt, completedAt, moves, formatDate)`.
+- `HomeScreen(repo, onStats, onHistory, onResume(typeId), onNewGame(typeId))`; banner artwork is `R.drawable.banner_<typeId>`.

@@ -5,8 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dazzle.puzzlev.core.PuzzleCatalog
 import com.dazzle.puzzlev.core.PuzzleRepository
-import com.dazzle.puzzlev.core.db.PuzzleRecord
-import com.dazzle.puzzlev.core.db.PuzzleStatus
+import com.dazzle.puzzlev.core.review.GameSummary
 import com.dazzle.puzzlev.core.review.LoggedMove
 import com.dazzle.puzzlev.core.review.MoveReplay
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuLayout
@@ -24,6 +23,7 @@ class ReviewRow(val text: String, val time: String)
 data class ReviewUiState(
     val loading: Boolean = true,
     val notFound: Boolean = false,
+    val message: String? = null,
     val title: String = "Game review",
     val layout: SudokuLayout = SudokuLayout.CLASSIC,
     val symbols: String = "123456789",
@@ -57,6 +57,11 @@ class ReviewViewModel(private val repo: PuzzleRepository, private val recordId: 
                 _ui.value = ReviewUiState(loading = false, notFound = true)
                 return@launch
             }
+            if (!GameSummary.isReviewable(rec.status)) {
+                // Games still in progress cannot be reviewed (it would reveal how the game is going to be played out).
+                _ui.value = ReviewUiState(loading = false, notFound = true, message = "Only finished games (solved or abandoned) can be reviewed.")
+                return@launch
+            }
             moves = repo.moves(recordId)
             val info = SudokuPuzzleInfo.parse(rec.configJson)
             start = SudokuSnapshot.fromJson(rec.startStateJson).toIntArray()
@@ -75,7 +80,10 @@ class ReviewViewModel(private val repo: PuzzleRepository, private val recordId: 
                 total = moves.size,
                 rows = rows,
                 gameInfo = listOf("Puzzle" to PuzzleCatalog.nameOf(rec.typeId)) + info.details(rec.seed, rec.generatorVersion),
-                performance = performance(rec, moves)
+                performance = GameSummary.performance(
+                    rec.status, rec.playtimeMs, rec.moves, rec.hintsUsed, rec.createdAt, rec.lastPlayedAt,
+                    rec.completedAt, moves, ::formatDate
+                )
             )
             // Open at the final position, like the end of a match.
             goTo(moves.size)
@@ -99,29 +107,6 @@ class ReviewViewModel(private val repo: PuzzleRepository, private val recordId: 
 
     fun next() = goTo(_ui.value.index + 1)
     fun prev() = goTo(_ui.value.index - 1)
-
-    private fun performance(rec: PuzzleRecord, moves: List<LoggedMove>): List<Pair<String, String>> {
-        val rows = mutableListOf<Pair<String, String>>()
-        rows += "Result" to statusLabel(rec.status)
-        rows += "Play time" to MoveReplay.clock(rec.playtimeMs)
-        rows += "Moves" to rec.moves.toString()
-        rows += "Hints used" to rec.hintsUsed.toString()
-        rows += "Started" to formatDate(rec.createdAt)
-        if (rec.status == PuzzleStatus.SOLVED && rec.completedAt != null) rows += "Finished" to formatDate(rec.completedAt)
-        else rows += "Last played" to formatDate(rec.lastPlayedAt)
-        if (moves.isEmpty()) {
-            rows += "Move log" to "None (this game was played before move logging existed)"
-        } else {
-            rows += "Logged moves" to moves.size.toString()
-            rows += "Erases" to moves.count { it.digit == 0 }.toString()
-            rows += "Hint reveals" to moves.count { it.isHint }.toString()
-            rows += "Time to first move" to MoveReplay.clock(moves.first().elapsedMs)
-            val gaps = moves.indices.map { MoveReplay.timeTaken(moves, it) }
-            rows += "Average time per move" to MoveReplay.clock(gaps.average().toLong())
-            rows += "Longest gap between moves" to MoveReplay.clock(gaps.max())
-        }
-        return rows
-    }
 
     class Factory(private val repo: PuzzleRepository, private val recordId: Long) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

@@ -46,8 +46,10 @@ class PuzzleRepository(
 
     suspend fun moveCount(recordId: Long): Int = gameLogDao.moveCount(recordId)
 
-    suspend fun moves(recordId: Long): List<LoggedMove> =
+    /** Takes the write lock first, so moves queued a moment ago (e.g. the winning move) are included. */
+    suspend fun moves(recordId: Long): List<LoggedMove> = writeLock.withLock {
         gameLogDao.moves(recordId).map { LoggedMove(it.cell, it.digit, it.source, it.elapsedMs) }
+    }
 
     /** Appends a move in order with the other writes. */
     fun appendMoveAsync(recordId: Long, seq: Int, cell: Int, digit: Int, source: String, elapsedMs: Long) {

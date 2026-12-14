@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dazzle.puzzlev.core.PuzzleRepository
+import com.dazzle.puzzlev.core.review.GameSummary
 
 /** Every game of every type, newest first; tap one to review it. */
 @Composable
@@ -26,7 +27,7 @@ fun HistoryScreen(repo: PuzzleRepository, onBack: () -> Unit, onOpen: (Long) -> 
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(history, key = { it.id }) { r -> GameRow(r) { onOpen(r.id) } }
+                items(history, key = { it.id }) { r -> GameRow(r, if (GameSummary.isReviewable(r.status)) ({ onOpen(r.id) }) else null) }
             }
         }
     }

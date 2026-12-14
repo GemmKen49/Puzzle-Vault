@@ -25,6 +25,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +75,8 @@ fun SudokuScreen(
     budgetSeconds: Int,
     onBudgetChange: (Int) -> Unit,
     onHome: () -> Unit,
-    onNewGame: () -> Unit
+    onNewGame: () -> Unit,
+    onReview: (Long) -> Unit
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -83,6 +85,7 @@ fun SudokuScreen(
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
     var showSavedHints by rememberSaveable { mutableStateOf(false) }
+    var showWinDetails by rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
 
     // No screenshots, screen recording or recent-apps preview while a puzzle is open.
@@ -108,11 +111,12 @@ fun SudokuScreen(
     BackHandler(enabled = !ui.noPuzzle) { if (ui.paused) vm.resume() else vm.pause() }
 
     val playable = ui.loaded && !ui.noPuzzle
+    val solved = ui.status == PuzzleStatus.SOLVED
     GameScaffold(
         title = ui.title,
-        onTitleClick = if (playable && !ui.paused) ({ vm.pause(); showDetails = true }) else null,
+        onTitleClick = if (playable && !ui.paused && !solved) ({ vm.pause(); showDetails = true }) else null,
         leading = {
-            if (playable) {
+            if (playable && !solved) {
                 IconButton(
                     enabled = !ui.paused,
                     onClick = {
@@ -157,15 +161,22 @@ fun SudokuScreen(
                 onSaveQuit = { confirm = Confirm.SAVE_QUIT },
                 onHome = onHome
             )
+            solved -> WinScreen(
+                inner = inner,
+                ui = ui,
+                onNewGame = onNewGame,
+                onReview = { onReview(ui.recordId) },
+                onHome = onHome,
+                onRetry = vm::restart,
+                onShowDetails = { showWinDetails = true }
+            )
             else -> GameBody(
                 inner = inner,
                 ui = ui,
                 vm = vm,
                 highlightSame = highlightSame,
                 numberCounter = numberCounter,
-                budgetSeconds = budgetSeconds,
-                onNewGame = { confirm = Confirm.NEW_GAME },
-                onHome = onHome
+                budgetSeconds = budgetSeconds
             )
         }
     }
@@ -179,12 +190,24 @@ fun SudokuScreen(
             title = { Text("Game details") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((label, value) in ui.details) {
-                        Column {
-                            Text(label, style = MaterialTheme.typography.labelMedium)
-                            Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        }
-                    }
+                    for ((label, value) in ui.details) DetailLine(label, value)
+                }
+            }
+        )
+    }
+
+    if (showWinDetails) {
+        AlertDialog(
+            onDismissRequest = { showWinDetails = false },
+            confirmButton = { TextButton(onClick = { showWinDetails = false }) { Text("Close") } },
+            title = { Text("Game stats") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Game", style = MaterialTheme.typography.titleSmall)
+                    for ((label, value) in ui.details) DetailLine(label, value)
+                    Text("Performance", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                    if (ui.performance.isEmpty()) Text("Loading…", style = MaterialTheme.typography.bodySmall)
+                    for ((label, value) in ui.performance) DetailLine(label, value)
                 }
             }
         )
@@ -295,9 +318,7 @@ private fun GameBody(
     vm: SudokuViewModel,
     highlightSame: Boolean,
     numberCounter: Boolean,
-    budgetSeconds: Int,
-    onNewGame: () -> Unit,
-    onHome: () -> Unit
+    budgetSeconds: Int
 ) {
     val finished = ui.status == PuzzleStatus.SOLVED
     Box(Modifier.padding(inner).fillMaxSize()) {
@@ -348,12 +369,6 @@ private fun GameBody(
                 }
             }
 
-            if (finished) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconTextButton("New game", R.drawable.ic_plus, onNewGame, Modifier.weight(1f), filled = true)
-                    IconTextButton("Home", R.drawable.ic_home, onHome, Modifier.weight(1f))
-                }
-            }
             // Room for the hint pop-up so it never hides the last controls permanently.
             if (ui.busy || ui.hintText != null) Box(Modifier.height(140.dp))
         }
@@ -385,6 +400,79 @@ private fun GameBody(
                 }
             }
         }
+    }
+}
+
+/** Shown in place of the board when the puzzle is solved. */
+@Composable
+private fun WinScreen(
+    inner: PaddingValues,
+    ui: SudokuUiState,
+    onNewGame: () -> Unit,
+    onReview: () -> Unit,
+    onHome: () -> Unit,
+    onRetry: () -> Unit,
+    onShowDetails: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .padding(inner)
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            "Solved!",
+            style = MaterialTheme.typography.displayMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+
+        // game name and seed, with the full stats one tap away
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(ui.title, style = MaterialTheme.typography.titleLarge)
+            Text(
+                ui.seed?.let { "Seed $it" } ?: "Built-in puzzle",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            TextButton(onClick = onShowDetails) { Text("Show more details") }
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            WinStat("Total time", formatDuration(ui.elapsedMs))
+            WinStat("Total moves", ui.moves.toString())
+            WinStat("Hints used", ui.hintsUsed.toString())
+        }
+
+        val width = Modifier.fillMaxWidth().widthIn(max = 420.dp)
+        Row(width, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconTextButton("New game", R.drawable.ic_plus, onNewGame, Modifier.weight(1f), filled = true)
+            IconTextButton("Review game", R.drawable.ic_list, onReview, Modifier.weight(1f))
+        }
+        Row(width, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTextButton("Home", R.drawable.ic_home, onHome, Modifier.weight(1f))
+            // small retry: plays the same puzzle again from the start
+            FilledTonalIconButton(onClick = onRetry) { AppIcon(R.drawable.ic_restart, size = 24) }
+        }
+    }
+}
+
+@Composable
+private fun WinStat(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text(label, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun DetailLine(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium)
+        Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
     }
 }
 

@@ -19,16 +19,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dazzle.puzzlev.core.PuzzleCatalog
 import com.dazzle.puzzlev.core.PuzzleRepository
 import com.dazzle.puzzlev.core.db.PuzzleRecord
-import com.dazzle.puzzlev.core.db.PuzzleStatus
+import com.dazzle.puzzlev.core.review.GameSummary
 import com.dazzle.puzzlev.core.stats.Stats
 import com.dazzle.puzzlev.ui.formatDate
 import com.dazzle.puzzlev.ui.formatDuration
 
-fun statusLabel(status: String) = when (status) {
-    PuzzleStatus.SOLVED -> "Solved"
-    PuzzleStatus.ABANDONED -> "Abandoned"
-    else -> "In progress"
-}
+fun statusLabel(status: String) = GameSummary.statusLabel(status)
 
 /** Everything for one puzzle type: its statistics, then every game ever played (tap one to review it). */
 @Composable
@@ -46,21 +42,29 @@ fun GameHistoryScreen(typeId: String, repo: PuzzleRepository, onBack: () -> Unit
             item { StatRows(stats) }
             item { Text("All games", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp)) }
             if (games.isEmpty()) item { Text("No games yet.") }
-            items(games, key = { it.id }) { r -> GameRow(r) { onOpen(r.id) } }
+            items(games, key = { it.id }) { r -> GameRow(r, if (GameSummary.isReviewable(r.status)) ({ onOpen(r.id) }) else null) }
         }
     }
 }
 
+/** One history row: game name, what it was, how it ended. Only finished games are tappable (review). */
 @Composable
-fun GameRow(r: PuzzleRecord, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp)) {
+fun GameRow(r: PuzzleRecord, onClick: (() -> Unit)?) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .padding(vertical = 10.dp)
+    ) {
+        Text(PuzzleCatalog.nameOf(r.typeId), style = MaterialTheme.typography.titleMedium)
         Text(PuzzleCatalog.describe(r), style = MaterialTheme.typography.titleSmall)
         Text(
             "${statusLabel(r.status)} · ${formatDate(r.lastPlayedAt)}",
             style = MaterialTheme.typography.bodyMedium
         )
         Text(
-            "${formatDuration(r.playtimeMs)} · ${r.moves} moves · ${r.hintsUsed} hints",
+            "${formatDuration(r.playtimeMs)} · ${r.moves} moves · ${r.hintsUsed} hints" +
+                if (onClick == null) " · resume it from Home to finish" else "",
             style = MaterialTheme.typography.bodySmall
         )
         HorizontalDivider(Modifier.padding(top = 10.dp))

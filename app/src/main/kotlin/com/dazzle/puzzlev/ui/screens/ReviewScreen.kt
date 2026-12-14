@@ -62,7 +62,7 @@ fun ReviewScreen(vm: ReviewViewModel, onBack: () -> Unit) {
     ) { inner ->
         when {
             ui.loading -> Text("Loading…", modifier = Modifier.padding(inner).padding(16.dp))
-            ui.notFound -> Text("This game could not be found.", modifier = Modifier.padding(inner).padding(16.dp))
+            ui.notFound -> Text(ui.message ?: "This game could not be found.", modifier = Modifier.padding(inner).padding(16.dp))
             else -> Column(Modifier.padding(inner).fillMaxSize()) {
                 SudokuBoard(
                     layout = ui.layout, symbols = ui.symbols, cells = ui.cells, givens = ui.givens,
