@@ -1,4 +1,13 @@
 # Changelog
+## 0.5.0-m5
+- **Akari**: second puzzle type with its own generator (seeded, verified solution count, 5x5 / 7x7 / 10x10 / 14x14, black-cell share, numbers share, difficulty by logic), solver, hints (progress check, forced cell, reveal, technique, solution count), presets, saved configurations, statistics, history and match review. Tap = bulb, hold = "no bulb" dot. Home gets an Akari picture row.
+- **Pencil marks** in Sudoku: hold a digit button to add or remove a mark on the selected empty cell. Hold time is an Accessibility setting (200-500 ms, 10 ms steps). Optional automatic clearing from peers. Marks are saved with the game and are not moves.
+- Replacing a number with a different one now counts as 2 moves and 1 erase (move log and statistics).
+- Statistics, the win pop-up and the review break hints down by kind (progress check, forced-cell highlight, forced-value reveal, technique hint).
+- Database version 4 (hint log table, migration included).
+- Shared `GameChrome` for all puzzle screens; Sudoku screen rebuilt on it.
+- Tests: Akari (rules, solver vs brute force, logic, generator, policies, hints, forms), pencil notes, hint breakdown, Akari move text.
+
 ## 0.4.2
 - Win screen after solving: "Solved!" at the top centre, game name and seed, "Show more details" pop-up with the full stats, total time / total moves / hints used, then New game | Review game, and Home with a small retry icon beside it (restarts the same puzzle).
 - Match review is only available for solved or abandoned games. Games in progress are listed (labelled) but not tappable, and the review page refuses them.

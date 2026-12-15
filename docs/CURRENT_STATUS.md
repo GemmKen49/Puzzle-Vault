@@ -1,24 +1,23 @@
 # Current status
-**Milestone:** 4 complete (built and confirmed working). Versions 0.4.1 (game-screen redesign, security, saved hints, match review, expanded statistics) and 0.4.2 (win screen, finished-games-only review, picture Home) are delivered; 0.4.1 was not yet reported built when 0.4.2 was written. Milestone 5 (Akari) has NOT been started; it waits for approval.
+**Milestone:** 5 (Akari) delivered with pencil marks, the replace-number move rule and hint-type statistics; not yet built. Milestones 1-4 and updates up to 0.4.2 were built and confirmed working (0.4.2 confirmed as "nice" before this pass). Milestone 6 (Water Sort) has NOT been started.
 
-**Completed in 0.4.2 (written):** win screen with stats, details pop-up and four buttons; review restricted to solved/abandoned games; game name in history rows; picture-row Home with Statistics/History buttons above.
+**Completed (written):**
+- Akari: rules, solver, logic grading, generator with all four solution-count policies, hints, presets, saved configurations, game screen, setup screen, review, statistics, Home row, banner.
+- Sudoku: pencil marks by holding a digit button (hold time setting, optional auto-clear), 2-moves-and-1-erase replace rule, hint kinds recorded and shown in statistics.
+- Database v4; shared `GameChrome`.
 
-**Completed in 0.4.1 (written):** secure window during play; keypad/side-button layout; pause menu with confirmations and icons; game-details pop-up; bottom hint pop-up and on-disk saved hints; give up; move log; statistics rows -> game history -> match review (stats and moves tabs); database v3.
+**Verified locally (real Kotlin compiler, JVM):** 115 unit tests pass. Akari: solver agrees with brute force on 395 random boards; every logical step agrees with the unique solution; generated puzzles are verified unique/exact-N/range by independent counts; forced-cell analysis equals the values shared by all solutions (both strategies); timeouts and cancels never become contradictions. All sizes and difficulties generate in well under a second to a few seconds in the sandbox. Sudoku generator output for old seeds is still byte-identical to Milestone 2.
 
-**Verified locally (real Kotlin compiler, JVM):** 86 unit tests pass, including the replay/format/keypad/details and game-summary tests, and generator output for old seeds is still byte-identical to Milestone 2.
-
-**Not verified:** all Android/Compose/Room code of this update, including the 2 -> 3 migration and the secure-window behaviour on your phone, `SudokuRulesTest` and the JSON-dependent cases in `SudokuPuzzleInfoTest`. The GitHub Actions run is the first real check.
+**Not verified:** all Android code (screens, hold gesture, GameChrome, navigation, Room including migration 3 -> 4), `SudokuRulesTest` and the JSON-dependent cases of `SudokuPuzzleInfoTest`. The GitHub Actions run is the first real check.
 
 **Known limitations:**
-- Games played before this update have no move log: their review shows statistics only.
-- A saved hint's highlighted cells are re-applied as written even if the grid has changed since.
-- Dialogs (details, settings, saved hints, confirmations) are separate windows; they contain no board, but they are not covered by the secure flag.
-- On devices where FLAG_SECURE is overridden by the vendor (rare) screenshots could still work; it works on stock Android behaviour.
-- Give up and restart both count as abandoned (no separate "gave up" status, as requested).
-- Statistics lists only puzzle types that exist (Sudoku).
-- The Home banner is a drawn placeholder (`banner_sudoku.xml`); drop in your own artwork under the same name to replace it.
-- With a game in progress, the Home row resumes it; to start a different one use the pause menu's New game (as requested).
+- Akari Hard on 5x5 (and often Medium on tiny boards) cannot be reached, because small puzzles need few contradiction tests; the result says what grade you got.
+- Large Akari boards need a decent share of black cells for a unique solution; with very few black cells generation can report "no puzzle found".
+- Akari hints do not look at dots; dots are notes. A revealed "no bulb" shows as a dot.
+- Pencil marks and dots are not recorded in the review.
+- Older games have no hint-type data ("Type not recorded") and no move log.
+- The Akari banner is a drawn placeholder (`banner_akari.xml`).
 
-**Build status:** 0.4.2 not yet built.
+**Build status:** 0.5.0-m5 not yet built.
 
-**Next planned task:** fix any build/test failures from 0.4.1/0.4.2, then wait for approval of Milestone 5.
+**Next planned task:** fix any build/test failures, then wait for approval of Milestone 6 (Water Sort).

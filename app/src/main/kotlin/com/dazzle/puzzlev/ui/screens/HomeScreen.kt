@@ -37,6 +37,7 @@ import com.dazzle.puzzlev.core.db.PuzzleStatus
 
 /** Banner artwork per puzzle type. Replace the drawable to change a game's picture. */
 private fun bannerFor(typeId: String): Int = when (typeId) {
+    "akari" -> R.drawable.banner_akari
     else -> R.drawable.banner_sudoku
 }
 

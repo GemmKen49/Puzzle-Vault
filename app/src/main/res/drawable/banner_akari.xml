@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp"
+    android:height="140dp"
+    android:viewportWidth="360"
+    android:viewportHeight="140">
+    <path android:fillColor="#263238" android:pathData="M0,0h360v140h-360z" />
+    <path android:fillColor="#000000" android:fillAlpha="0.55" android:pathData="M0,100h20v20h-20z M0,120h20v20h-20z M20,0h20v20h-20z M20,80h20v20h-20z M40,60h20v20h-20z M80,0h20v20h-20z M100,0h20v20h-20z M100,80h20v20h-20z M120,20h20v20h-20z M120,80h20v20h-20z M140,100h20v20h-20z M160,60h20v20h-20z M180,60h20v20h-20z M240,60h20v20h-20z M280,40h20v20h-20z M280,60h20v20h-20z M280,80h20v20h-20z M280,120h20v20h-20z M320,0h20v20h-20z M320,60h20v20h-20z M320,120h20v20h-20z M340,120h20v20h-20z" />
+    <path android:fillColor="#FFC107" android:fillAlpha="0.13" android:pathData="M0,40h360v20h-360z M0,100h360v20h-360z M0,20h360v20h-360z M0,80h360v20h-360z M0,100h360v20h-360z M0,40h360v20h-360z M60,0h20v140h-20z M180,0h20v140h-20z M280,0h20v140h-20z M120,0h20v140h-20z M320,0h20v140h-20z M220,0h20v140h-20z" />
+    <path android:fillColor="#000000" android:fillAlpha="0.78" android:pathData="M0,100h20v20h-20z M0,120h20v20h-20z M20,0h20v20h-20z M20,80h20v20h-20z M40,60h20v20h-20z M80,0h20v20h-20z M100,0h20v20h-20z M100,80h20v20h-20z M120,20h20v20h-20z M120,80h20v20h-20z M140,100h20v20h-20z M160,60h20v20h-20z M180,60h20v20h-20z M240,60h20v20h-20z M280,40h20v20h-20z M280,60h20v20h-20z M280,80h20v20h-20z M280,120h20v20h-20z M320,0h20v20h-20z M320,60h20v20h-20z M320,120h20v20h-20z M340,120h20v20h-20z" />
+    <path android:fillColor="#FFD54F" android:pathData="M70,43a7,7 0 1,0 0.01,0z M190,103a7,7 0 1,0 0.01,0z M290,23a7,7 0 1,0 0.01,0z M130,83a7,7 0 1,0 0.01,0z M330,103a7,7 0 1,0 0.01,0z M230,43a7,7 0 1,0 0.01,0z" />
+    <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.12" android:strokeWidth="0.6" android:pathData="M0,0V140 M20,0V140 M40,0V140 M60,0V140 M80,0V140 M100,0V140 M120,0V140 M140,0V140 M160,0V140 M180,0V140 M200,0V140 M220,0V140 M240,0V140 M260,0V140 M280,0V140 M300,0V140 M320,0V140 M340,0V140 M360,0V140 M0,0H360 M0,20H360 M0,40H360 M0,60H360 M0,80H360 M0,100H360 M0,120H360 M0,140H360" />
+</vector>

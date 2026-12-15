@@ -1,6 +1,9 @@
 package com.dazzle.puzzlev.core
 
 import android.content.Context
+import com.dazzle.puzzlev.puzzles.akari.AkariForm
+import com.dazzle.puzzlev.puzzles.akari.parseAkariForm
+import com.dazzle.puzzlev.puzzles.akari.toJson as akariFormToJson
 import com.dazzle.puzzlev.puzzles.sudoku.Difficulty
 import com.dazzle.puzzlev.puzzles.sudoku.GeneratorForm
 import com.dazzle.puzzlev.puzzles.sudoku.parseGeneratorForm
@@ -29,6 +32,30 @@ class SettingsStore(context: Context) {
     fun setNumberCounter(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_NUMBER_COUNTER, enabled).apply()
         _numberCounter.value = enabled
+    }
+
+    // ---- hold gesture and pencil marks ----
+
+    private val _holdMs = MutableStateFlow(
+        prefs.getInt(KEY_HOLD_MS, DEFAULT_HOLD_MS).coerceIn(MIN_HOLD_MS, MAX_HOLD_MS)
+    )
+    /** How long a digit button (or an Akari cell) must be held to add a pencil mark / dot. */
+    val holdMs: StateFlow<Int> = _holdMs.asStateFlow()
+
+    fun setHoldMs(ms: Int) {
+        // 10 ms steps between 200 and 500
+        val v = ((ms + 5) / 10 * 10).coerceIn(MIN_HOLD_MS, MAX_HOLD_MS)
+        prefs.edit().putInt(KEY_HOLD_MS, v).apply()
+        _holdMs.value = v
+    }
+
+    private val _autoClearNotes = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CLEAR_NOTES, false))
+    /** Placing a number removes that digit from the pencil marks of its row, column, box and variant peers. */
+    val autoClearNotes: StateFlow<Boolean> = _autoClearNotes.asStateFlow()
+
+    fun setAutoClearNotes(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_CLEAR_NOTES, enabled).apply()
+        _autoClearNotes.value = enabled
     }
 
     // ---- solver time budget (hints, analysis) ----
@@ -61,7 +88,19 @@ class SettingsStore(context: Context) {
         prefs.edit().putString(KEY_GEN_FORM, form.toJson()).apply()
     }
 
+    fun loadAkariForm(): AkariForm =
+        prefs.getString(KEY_AKARI_FORM, null)?.let { parseAkariForm(it) } ?: AkariForm.forSize(7)
+
+    fun saveAkariForm(form: AkariForm) {
+        prefs.edit().putString(KEY_AKARI_FORM, form.akariFormToJson()).apply()
+    }
+
     companion object {
+        const val MIN_HOLD_MS = 200
+        const val MAX_HOLD_MS = 500
+        const val DEFAULT_HOLD_MS = 300
+        private const val KEY_HOLD_MS = "hold_ms"
+        private const val KEY_AUTO_CLEAR_NOTES = "auto_clear_notes"
         const val MIN_BUDGET_SECONDS = 1
         const val MAX_BUDGET_SECONDS = 30
         const val DEFAULT_BUDGET_SECONDS = 5
@@ -69,6 +108,7 @@ class SettingsStore(context: Context) {
         private const val KEY_HIGHLIGHT_SAME = "highlight_same_numbers"
         private const val KEY_NUMBER_COUNTER = "number_counter"
         private const val KEY_GEN_FORM = "gen_form_v1"
+        private const val KEY_AKARI_FORM = "akari_form_v1"
         // Milestone 2 keys, read once as a fallback:
         private const val KEY_GEN_DIFFICULTY = "gen_difficulty"
         private const val KEY_GEN_AUTO = "gen_auto_clues"

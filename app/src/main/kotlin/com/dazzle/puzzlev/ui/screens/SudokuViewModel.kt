@@ -16,6 +16,7 @@ import com.dazzle.puzzlev.puzzles.sudoku.HintEngine
 import com.dazzle.puzzlev.puzzles.sudoku.HintKind
 import com.dazzle.puzzlev.puzzles.sudoku.HintOutcome
 import com.dazzle.puzzlev.puzzles.sudoku.HintRequest
+import com.dazzle.puzzlev.puzzles.sudoku.PencilNotes
 import com.dazzle.puzzlev.puzzles.sudoku.SolutionCache
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuLayout
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuPuzzleInfo
@@ -50,6 +51,8 @@ data class SudokuUiState(
     /** Display symbols for digits 1..size (digit d is shown as symbols[d - 1]). */
     val symbols: String = "123456789",
     val cells: List<Int> = List(81) { 0 },
+    /** Pencil marks per cell (digit bitmask). */
+    val notes: List<Int> = List(81) { 0 },
     val givens: List<Boolean> = List(81) { false },
     val selected: Int? = null,
     val conflicts: Set<Int> = emptySet(),
@@ -76,6 +79,8 @@ class SudokuViewModel(
     private var layout = SudokuLayout.CLASSIC
     private var symbols = "123456789"
     private var cells = IntArray(layout.cells)
+    private var notes = IntArray(layout.cells)
+    private var lastHintKind: HintKind = HintKind.PROGRESS
     private var givens = BooleanArray(layout.cells)
     private var selected: Int? = null
     private var message: String? = null
@@ -167,12 +172,35 @@ class SudokuViewModel(
         val rec = record ?: return
         val sel = selected ?: return
         if (paused || rec.status != PuzzleStatus.IN_PROGRESS || givens[sel] || cells[sel] == digit) return
+        val old = cells[sel]
         cells[sel] = digit
         message = null
         clearHint()
         accumulate()
-        logMove(rec, sel, digit, LoggedMove.SOURCE_PLAYER)
-        record = rec.copy(moves = rec.moves + 1)
+        // Replacing one number with a different one is an erase followed by a fill: 2 moves, 1 erase.
+        val added = if (old != 0 && digit != 0) {
+            logMove(rec, sel, 0, LoggedMove.SOURCE_PLAYER)
+            logMove(rec, sel, digit, LoggedMove.SOURCE_PLAYER)
+            2
+        } else {
+            logMove(rec, sel, digit, LoggedMove.SOURCE_PLAYER)
+            1
+        }
+        if (digit != 0) {
+            notes[sel] = 0
+            if (settings.autoClearNotes.value) PencilNotes.clearFromPeers(layout, notes, sel, digit)
+        }
+        record = rec.copy(moves = rec.moves + added)
+        publish()
+        persist()
+    }
+
+    /** Holding a digit button: adds or removes that pencil mark on the selected empty cell. Notes are not moves. */
+    fun toggleNote(digit: Int) {
+        val rec = record ?: return
+        val sel = selected ?: return
+        if (paused || rec.status != PuzzleStatus.IN_PROGRESS || givens[sel] || cells[sel] != 0 || digit !in 1..layout.size) return
+        PencilNotes.toggle(notes, sel, digit)
         publish()
         persist()
     }
@@ -204,9 +232,10 @@ class SudokuViewModel(
         val rec = record ?: return
         viewModelScope.launch {
             val moves = repo.moves(rec.id)
+            val kinds = repo.hintKindsOf(rec.id)
             performance = GameSummary.performance(
                 rec.status, rec.playtimeMs, rec.moves, rec.hintsUsed, rec.createdAt, rec.lastPlayedAt,
-                rec.completedAt, moves, ::formatDate
+                rec.completedAt, moves, ::formatDate, kinds
             )
             publish()
         }
@@ -220,6 +249,7 @@ class SudokuViewModel(
             kind = kind, layout = layout, symbols = symbols, grid = cells.copyOf(), start = startGrid.copyOf(),
             selected = selected, cache = cache, budgetSeconds = settings.solverBudgetSeconds.value
         )
+        lastHintKind = kind
         busy = true
         hintText = null
         hintCells = emptySet()
@@ -259,7 +289,11 @@ class SudokuViewModel(
                 hintCells = outcome.cells
                 hintSavable = outcome.countsAsHint
                 outcome.select?.let { selected = it }
-                if (outcome.countsAsHint) record = rec.copy(hintsUsed = rec.hintsUsed + 1)
+                if (outcome.countsAsHint) {
+                    record = rec.copy(hintsUsed = rec.hintsUsed + 1)
+                    accumulate()
+                    repo.recordHintUseAsync(rec.id, lastHintKind.name, playtimeMs)
+                }
             }
             is HintOutcome.Reveal -> {
                 if (cells[outcome.cell] == 0 && !givens[outcome.cell]) {
@@ -269,8 +303,10 @@ class SudokuViewModel(
                     hintCells = setOf(outcome.cell)
                     hintSavable = true
                     accumulate()
+                    notes[outcome.cell] = 0
                     logMove(rec, outcome.cell, outcome.digit, LoggedMove.SOURCE_HINT)
                     record = rec.copy(hintsUsed = rec.hintsUsed + 1)
+                    repo.recordHintUseAsync(rec.id, lastHintKind.name, playtimeMs)
                 } else {
                     hintText = "The grid changed while I was thinking, so that hint was discarded."
                     hintSavable = false
@@ -355,6 +391,7 @@ class SudokuViewModel(
         layout = SudokuLayout.of(spec)
         symbols = info.symbolString().takeIf { it.length == layout.size } ?: "123456789".take(layout.size)
         cells = state
+        notes = SudokuSnapshot.fromJson(rec.currentStateJson).notesArray().let { if (it.size == layout.cells) it else IntArray(layout.cells) }
         startGrid = SudokuSnapshot.fromJson(rec.startStateJson).toIntArray()
         givens = BooleanArray(layout.cells) { startGrid[it] != 0 }
         cache = SolutionCache(layout, startGrid)
@@ -411,7 +448,7 @@ class SudokuViewModel(
     }
 
     private fun currentRecord(base: PuzzleRecord): PuzzleRecord = base.copy(
-        currentStateJson = SudokuSnapshot.of(cells).toJson(),
+        currentStateJson = SudokuSnapshot.of(cells, notes).toJson(),
         playtimeMs = playtimeMs,
         lastPlayedAt = System.currentTimeMillis()
     )
@@ -436,6 +473,7 @@ class SudokuViewModel(
             layout = layout,
             symbols = symbols,
             cells = cells.toList(),
+            notes = notes.toList(),
             givens = givens.toList(),
             selected = selected,
             conflicts = SudokuRules.conflicts(layout, cells),

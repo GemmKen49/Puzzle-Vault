@@ -40,6 +40,19 @@ data class SavedHint(
     fun cellSet(): Set<Int> = cells.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
 }
 
+/** One counted hint use, with its kind (HintKind name) so statistics can break hints down by type. */
+@Entity(tableName = "hint_use", indices = [Index("recordId")])
+data class HintUse(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val recordId: Long,
+    val kind: String,
+    val elapsedMs: Long,
+    val createdAt: Long
+)
+
+/** Result row of the per-kind hint queries. */
+data class HintKindCount(val kind: String, val uses: Int)
+
 @Dao
 interface GameLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -62,4 +75,16 @@ interface GameLogDao {
 
     @Query("DELETE FROM saved_hint WHERE recordId IN (SELECT id FROM puzzle_record WHERE typeId = :typeId AND status = 'IN_PROGRESS')")
     suspend fun deleteHintsOfUnfinished(typeId: String)
+
+    @Insert
+    suspend fun insertHintUse(use: HintUse)
+
+    @Query("SELECT kind AS kind, COUNT(*) AS uses FROM hint_use WHERE recordId = :recordId GROUP BY kind")
+    suspend fun hintKindsOf(recordId: Long): List<HintKindCount>
+
+    @Query("SELECT h.kind AS kind, COUNT(*) AS uses FROM hint_use h INNER JOIN puzzle_record r ON r.id = h.recordId GROUP BY h.kind")
+    fun observeHintKinds(): Flow<List<HintKindCount>>
+
+    @Query("SELECT h.kind AS kind, COUNT(*) AS uses FROM hint_use h INNER JOIN puzzle_record r ON r.id = h.recordId WHERE r.typeId = :typeId GROUP BY h.kind")
+    fun observeHintKindsForType(typeId: String): Flow<List<HintKindCount>>
 }

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dazzle.puzzlev.core.PuzzleCatalog
 import com.dazzle.puzzlev.core.PuzzleRepository
+import com.dazzle.puzzlev.core.review.GameSummary
 import com.dazzle.puzzlev.core.stats.Stats
 import com.dazzle.puzzlev.ui.formatDuration
 
@@ -27,6 +28,7 @@ import com.dazzle.puzzlev.ui.formatDuration
 @Composable
 fun StatsScreen(repo: PuzzleRepository, onBack: () -> Unit, onOpenGame: (String) -> Unit) {
     val stats by repo.stats.collectAsStateWithLifecycle(initialValue = Stats())
+    val hintKinds by repo.hintKinds.collectAsStateWithLifecycle(initialValue = emptyList())
     ScreenScaffold("Statistics", onBack) { inner ->
         Column(
             modifier = Modifier
@@ -36,7 +38,7 @@ fun StatsScreen(repo: PuzzleRepository, onBack: () -> Unit, onOpenGame: (String)
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("Overall", style = MaterialTheme.typography.titleMedium)
-            StatRows(stats)
+            StatRows(stats, hintKinds.map { it.kind to it.uses })
 
             Text("Games", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
             HorizontalDivider()
@@ -64,7 +66,7 @@ fun StatsScreen(repo: PuzzleRepository, onBack: () -> Unit, onOpenGame: (String)
 
 /** The detailed rows, shared by the overall page and each game's history page. */
 @Composable
-fun StatRows(stats: Stats) {
+fun StatRows(stats: Stats, hintKinds: List<Pair<String, Int>> = emptyList()) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         StatRow("Games started", stats.started.toString())
         StatRow("Solved", stats.solved.toString())
@@ -78,6 +80,7 @@ fun StatRows(stats: Stats) {
         StatRow("Total moves", stats.totalMoves.toString())
         StatRow("Average moves per solve", stats.averageSolveMoves?.toString() ?: "—")
         StatRow("Hints used", stats.hintsUsed.toString())
+        for ((label, uses) in GameSummary.hintBreakdown(stats.hintsUsed, hintKinds)) StatRow("   $label", uses.toString())
     }
 }
 

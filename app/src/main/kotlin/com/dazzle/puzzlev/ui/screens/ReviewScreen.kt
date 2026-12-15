@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dazzle.puzzlev.R
+import com.dazzle.puzzlev.ui.components.AkariBoard
 import com.dazzle.puzzlev.ui.components.AppIcon
 import com.dazzle.puzzlev.ui.components.SudokuBoard
 
@@ -64,12 +65,21 @@ fun ReviewScreen(vm: ReviewViewModel, onBack: () -> Unit) {
             ui.loading -> Text("Loading…", modifier = Modifier.padding(inner).padding(16.dp))
             ui.notFound -> Text(ui.message ?: "This game could not be found.", modifier = Modifier.padding(inner).padding(16.dp))
             else -> Column(Modifier.padding(inner).fillMaxSize()) {
-                SudokuBoard(
-                    layout = ui.layout, symbols = ui.symbols, cells = ui.cells, givens = ui.givens,
-                    selected = ui.lastCell, conflicts = emptySet(), hintCells = emptySet(),
-                    highlightSame = false, onSelect = null,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
+                val akari = ui.akari
+                if (akari != null) {
+                    AkariBoard(
+                        puzzle = akari, bulbs = ui.cells.map { it == 1 }, dots = emptyList(), bad = emptySet(),
+                        hintCells = emptySet(), focus = ui.lastCell, holdMs = 300, onTap = null, onHold = null,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                } else {
+                    SudokuBoard(
+                        layout = ui.layout, symbols = ui.symbols, cells = ui.cells, givens = ui.givens,
+                        selected = ui.lastCell, conflicts = emptySet(), hintCells = emptySet(),
+                        highlightSame = false, onSelect = null,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
                 if (tab == 0) StatsTab(ui) else MovesTab(ui, vm)
             }
         }

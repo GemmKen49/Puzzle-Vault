@@ -8,6 +8,9 @@ import com.dazzle.puzzlev.core.PuzzleRepository
 import com.dazzle.puzzlev.core.review.GameSummary
 import com.dazzle.puzzlev.core.review.LoggedMove
 import com.dazzle.puzzlev.core.review.MoveReplay
+import com.dazzle.puzzlev.puzzles.akari.AkariPuzzle
+import com.dazzle.puzzlev.puzzles.akari.AkariPuzzleInfo
+import com.dazzle.puzzlev.puzzles.akari.AkariSnapshot
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuLayout
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuPuzzleInfo
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuSnapshot
@@ -37,7 +40,9 @@ data class ReviewUiState(
     val rows: List<ReviewRow> = emptyList(),
     val position: String = "",
     val gameInfo: List<Pair<String, String>> = emptyList(),
-    val performance: List<Pair<String, String>> = emptyList()
+    val performance: List<Pair<String, String>> = emptyList(),
+    /** Set for Akari games (the Sudoku fields above are then unused); [cells] holds 1 where a bulb stands. */
+    val akari: AkariPuzzle? = null
 )
 
 /** Replays a finished or saved game move by move. Read-only. */
@@ -63,6 +68,27 @@ class ReviewViewModel(private val repo: PuzzleRepository, private val recordId: 
                 return@launch
             }
             moves = repo.moves(recordId)
+            val kinds = repo.hintKindsOf(recordId)
+            if (rec.typeId == PuzzleRepository.AKARI_TYPE) {
+                val info = AkariPuzzleInfo.parse(rec.configJson)
+                val p = AkariSnapshot.fromJson(rec.startStateJson).puzzle()
+                start = IntArray(p.cells)
+                base = ReviewUiState(
+                    loading = false,
+                    title = "${PuzzleCatalog.nameOf(rec.typeId)} review",
+                    akari = p,
+                    givens = List(p.cells) { false },
+                    total = moves.size,
+                    rows = moves.map { ReviewRow(MoveReplay.describeAkari(it, p.size), MoveReplay.clock(it.elapsedMs)) },
+                    gameInfo = listOf("Puzzle" to PuzzleCatalog.nameOf(rec.typeId)) + info.details(rec.seed, rec.generatorVersion),
+                    performance = GameSummary.performance(
+                        rec.status, rec.playtimeMs, rec.moves, rec.hintsUsed, rec.createdAt, rec.lastPlayedAt,
+                        rec.completedAt, moves, ::formatDate, kinds
+                    )
+                )
+                goTo(moves.size)
+                return@launch
+            }
             val info = SudokuPuzzleInfo.parse(rec.configJson)
             start = SudokuSnapshot.fromJson(rec.startStateJson).toIntArray()
             val spec = info.spec().takeIf { it.cells == start.size }
@@ -82,7 +108,7 @@ class ReviewViewModel(private val repo: PuzzleRepository, private val recordId: 
                 gameInfo = listOf("Puzzle" to PuzzleCatalog.nameOf(rec.typeId)) + info.details(rec.seed, rec.generatorVersion),
                 performance = GameSummary.performance(
                     rec.status, rec.playtimeMs, rec.moves, rec.hintsUsed, rec.createdAt, rec.lastPlayedAt,
-                    rec.completedAt, moves, ::formatDate
+                    rec.completedAt, moves, ::formatDate, kinds
                 )
             )
             // Open at the final position, like the end of a match.

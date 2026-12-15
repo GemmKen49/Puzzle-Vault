@@ -72,3 +72,16 @@ Adds in Milestone 3: `size`, `variants`, `symbols` (null = digits), `policy`, `p
 ## 0.4.2
 - `GameSummary.statusLabel(status)`, `isReviewable(status)`, `performance(status, playtimeMs, moveCount, hintsUsed, createdAt, lastPlayedAt, completedAt, moves, formatDate)`.
 - `HomeScreen(repo, onStats, onHistory, onResume(typeId), onNewGame(typeId))`; banner artwork is `R.drawable.banner_<typeId>`.
+
+## Milestone 5 (Akari)
+- `AkariPuzzle(size, layout)`: `black`, `clue`, `segments`, `visible`, `adjacent`, `whiteCells`, `clueCells`, `withClue`, `cellName`.
+- `AkariRules`: `lit`, `conflictingBulbs`, `overfullClues`, `unsatisfiedClues`, `unlitCount`, `violations`, `isSolved`.
+- `AkariSolver`: `enumerate`, `countSolutions`, `solve` (state arrays: 0 unknown, 1 bulb, 2 no bulb); `initialState`, `bulbsOf`.
+- `AkariLogic`: `chain`, `grade` (1..3), `solvesWithin(level)`, `nextBulbStep`; `MEDIUM_PROBES = 4`.
+- `AkariGenerator.generate(AkariConfig(size, blackPercent, difficulty, cluePercent?, seed, policy), limits)` -> `AkariOutcome` (`Success(GeneratedAkari)` | `TimedOut` | `Cancelled` | `NotFound` | `Failed`). Sizes 5, 7, 10, 14; black cells 10-40 %; numbers kept 20-100 % or automatic (Easy keeps about 70 %).
+- `AkariAnalyzer.completion/analyze`, `AkariSolutionCache`, `AkariHintEngine.run(AkariHintRequest, limits)` -> `HintOutcome` (Reveal digit: 1 = bulb, 2 = dot).
+- `AkariForm`, `AkariPresets`, `AkariPuzzleInfo` (`describe`, `details`), `AkariSnapshot(size, layout, bulbs, dots)`.
+- Pencil marks: `PencilNotes` (`toggle`, `has`, `digits`, `clearFromPeers`, `encode`, `decode`); `SudokuSnapshot.notes`.
+- `GameSummary.hintBreakdown(hintsUsed, kinds)`; `performance(..., hintKinds)`.
+- `MoveReplay.describeAkari(move, size)`.
+- Settings: `SettingsStore.holdMs` (200-500, step 10, default 300), `autoClearNotes`.

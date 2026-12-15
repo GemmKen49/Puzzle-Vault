@@ -25,7 +25,7 @@ class GameSummaryTest {
 
     @Test
     fun performanceRowsDescribeASolvedGame() {
-        val rows = GameSummary.performance("SOLVED", 100_000, 3, 1, 1000, 2000, 3000, moves) { "t$it" }.toMap()
+        val rows = GameSummary.performance("SOLVED", 100_000, 3, 1, 1000, 2000, 3000, moves, formatDate = { "t$it" }).toMap()
         assertEquals("Solved", rows["Result"])
         assertEquals("1:40", rows["Total time"])
         assertEquals("3", rows["Total moves"])
@@ -40,10 +40,19 @@ class GameSummaryTest {
 
     @Test
     fun abandonedGamesShowLastPlayedAndOldGamesNoteTheMissingLog() {
-        val rows = GameSummary.performance("ABANDONED", 5_000, 0, 0, 1, 2, null, emptyList()) { "t$it" }.toMap()
+        val rows = GameSummary.performance("ABANDONED", 5_000, 0, 0, 1, 2, null, emptyList(), formatDate = { "t$it" }).toMap()
         assertEquals("Abandoned", rows["Result"])
         assertEquals("t2", rows["Last played"])
         assertTrue(rows["Move log"]!!.startsWith("None"))
         assertFalse(rows.containsKey("Finished"))
+    }
+
+    @Test
+    fun hintBreakdownListsKindsAndTheUnrecordedRemainder() {
+        val rows = GameSummary.hintBreakdown(7, listOf("REVEAL" to 2, "PROGRESS" to 3, "TECHNIQUE" to 0))
+        assertEquals(listOf("Progress checks" to 3, "Forced-value reveals" to 2, "Type not recorded" to 2), rows)
+        assertTrue(GameSummary.hintBreakdown(0, emptyList()).isEmpty())
+        val perf = GameSummary.performance("SOLVED", 1000, 1, 5, 1, 2, 3, emptyList(), { "t$it" }, listOf("PROGRESS" to 5)).toMap()
+        assertEquals("5", perf["   Progress checks"])
     }
 }

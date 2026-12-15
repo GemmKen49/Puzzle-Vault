@@ -16,3 +16,6 @@
 - Every puzzle screen should wrap itself in `SecureWindow()` and `GameScaffold`, log moves via `repo.appendMoveAsync`, and keep saved hints/pausing semantics from `SudokuViewModel`. Review pages must stay non-secure.
 - The review needs only the starting grid plus the move log; keep move logging in step with any new puzzle type's input model.
 - Back on the game screen intentionally opens the pause menu; leaving requires Save & quit, Give up or Home (after solving).
+- New puzzle types: add a `PuzzleCatalog` entry, a banner drawable, a record info class with `describe`/`details`, move logging via `appendMoveAsync`, and a screen built on `GameChrome` (it supplies pause, win, secure window, saved hints and the settings frame). Start it with `PuzzleRepository.startNew`-style helpers so unfinished games of that type are abandoned first.
+- Akari dots and Sudoku pencil marks are notes: never log them as moves and never feed them to hints.
+- Akari difficulty is by contradiction-test count; if the thresholds change, `AkariGenerator.VERSION` must be bumped.

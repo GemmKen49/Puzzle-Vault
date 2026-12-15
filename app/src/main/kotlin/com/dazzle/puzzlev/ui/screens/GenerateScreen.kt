@@ -232,12 +232,12 @@ private fun autoCluesHint(form: GeneratorForm, spec: SudokuSpec): String = when 
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable
-private fun OptionRow(label: String, description: String?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun OptionRow(label: String, description: String?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -283,7 +283,7 @@ private fun VariantRow(
 }
 
 @Composable
-private fun SliderRow(label: String, value: Int, min: Int, max: Int, enabled: Boolean, onChange: (Int) -> Unit) {
+internal fun SliderRow(label: String, value: Int, min: Int, max: Int, enabled: Boolean, onChange: (Int) -> Unit) {
     Column {
         Text(label, style = MaterialTheme.typography.bodyLarge)
         Slider(

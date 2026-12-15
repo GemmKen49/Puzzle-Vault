@@ -1,4 +1,4 @@
-# Database schema (Room, version 3, file `puzzlevault.db`)
+# Database schema (Room, version 4, file `puzzlevault.db`)
 Schema JSON is exported to `app/schemas/` by the Room compiler.
 
 ## puzzle_record
@@ -59,3 +59,17 @@ Unique index `index_game_move_recordId_seq` on (recordId, seq).
 Index `index_saved_hint_recordId`. Rows are deleted when their game ends.
 
 Migration 2 -> 3 (`AppDatabase.MIGRATION_2_3`) only creates these tables and indexes.
+
+## hint_use (added in version 4)
+| column | type | notes |
+|---|---|---|
+| id | INTEGER PK autoinc | |
+| recordId | INTEGER | |
+| kind | TEXT | HintKind name: PROGRESS, FORCED_CELL, REVEAL, TECHNIQUE |
+| elapsedMs | INTEGER | play time when used |
+| createdAt | INTEGER | epoch ms |
+Index `index_hint_use_recordId`. Only conclusive hints are logged (the same ones that add to `puzzle_record.hintsUsed`).
+
+Migration 3 -> 4 (`AppDatabase.MIGRATION_3_4`) only creates this table and index.
+
+Akari reuses `puzzle_record` (typeId `akari`; `startStateJson`/`currentStateJson` are `AkariSnapshot` JSON), `game_move` (digit 1 = bulb, 0 = erase), `saved_hint`, `saved_config` and `hint_use`.

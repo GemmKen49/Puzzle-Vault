@@ -80,4 +80,11 @@ class MoveReplayTest {
         assertEquals("exactly 3 solutions (verified: 3)", multi["Solutions"])
         assertEquals("Built-in test puzzle", SudokuPuzzleInfo.testPuzzle().details(null)[0].second)
     }
+
+    @Test
+    fun akariMovesAreDescribedAsBulbOrErase() {
+        assertEquals("bulb at (3, 2)", MoveReplay.describeAkari(LoggedMove(1 * 7 + 2, 1, "PLAYER", 0), 7))
+        assertEquals("erase at (1, 1)", MoveReplay.describeAkari(LoggedMove(0, 0, "PLAYER", 0), 7))
+        assertEquals("bulb at (7, 7) (hint)", MoveReplay.describeAkari(LoggedMove(48, 1, "HINT", 0), 7))
+    }
 }

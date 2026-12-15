@@ -30,6 +30,8 @@ fun statusLabel(status: String) = GameSummary.statusLabel(status)
 @Composable
 fun GameHistoryScreen(typeId: String, repo: PuzzleRepository, onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val statsFlow = remember(typeId) { repo.statsOf(typeId) }
+    val kindsFlow = remember(typeId) { repo.hintKindsOfType(typeId) }
+    val hintKinds by kindsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val gamesFlow = remember(typeId) { repo.historyOf(typeId) }
     val stats by statsFlow.collectAsStateWithLifecycle(initialValue = Stats())
     val games by gamesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -39,7 +41,7 @@ fun GameHistoryScreen(typeId: String, repo: PuzzleRepository, onBack: () -> Unit
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            item { StatRows(stats) }
+            item { StatRows(stats, hintKinds.map { it.kind to it.uses }) }
             item { Text("All games", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp)) }
             if (games.isEmpty()) item { Text("No games yet.") }
             items(games, key = { it.id }) { r -> GameRow(r, if (GameSummary.isReviewable(r.status)) ({ onOpen(r.id) }) else null) }

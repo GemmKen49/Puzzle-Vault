@@ -8,12 +8,15 @@ import kotlinx.serialization.json.Json
  * Stored in the history table as text so future puzzle types need no migrations.
  */
 @Serializable
-data class SudokuSnapshot(val v: Int = VERSION, val cells: String) {
+data class SudokuSnapshot(val v: Int = VERSION, val cells: String, val notes: String = "") {
 
     fun toIntArray(): IntArray {
         require(cells.length in VALID_LENGTHS && cells.all { it in '0'..'9' }) { "Invalid snapshot" }
         return IntArray(cells.length) { cells[it] - '0' }
     }
+
+    /** Pencil marks as per-cell digit masks (all zero if none were saved, e.g. older saves). */
+    fun notesArray(): IntArray = PencilNotes.decode(notes, cells.length)
 
     fun toJson(): String = codec.encodeToString(SudokuSnapshot.serializer(), this)
 
@@ -23,7 +26,10 @@ data class SudokuSnapshot(val v: Int = VERSION, val cells: String) {
         private val VALID_LENGTHS = SudokuSpec.SIZES.map { it * it }
         private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-        fun of(cells: IntArray) = SudokuSnapshot(cells = cells.joinToString("") { it.toString() })
+        fun of(cells: IntArray, notes: IntArray? = null) = SudokuSnapshot(
+            cells = cells.joinToString("") { it.toString() },
+            notes = if (notes == null) "" else PencilNotes.encode(notes)
+        )
 
         fun fromJson(json: String): SudokuSnapshot = codec.decodeFromString(SudokuSnapshot.serializer(), json)
     }

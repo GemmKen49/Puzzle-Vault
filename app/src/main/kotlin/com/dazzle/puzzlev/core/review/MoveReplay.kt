@@ -36,6 +36,13 @@ object MoveReplay {
         return "$what at ($x, $y)" + if (move.isHint) " (hint)" else ""
     }
 
+    /** Akari: "bulb at (x, y)" or "erase at (x, y)" (x = column, y = row, 1-based); " (hint)" suffix for hint fills. */
+    fun describeAkari(move: LoggedMove, size: Int): String {
+        val x = move.cell % size + 1
+        val y = move.cell / size + 1
+        return (if (move.digit == 0) "erase" else "bulb") + " at ($x, $y)" + if (move.isHint) " (hint)" else ""
+    }
+
     /** Milliseconds since the previous move (or since the start for the first move). */
     fun timeTaken(moves: List<LoggedMove>, index: Int): Long {
         if (index !in moves.indices) return 0

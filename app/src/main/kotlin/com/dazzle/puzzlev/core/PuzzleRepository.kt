@@ -2,6 +2,8 @@ package com.dazzle.puzzlev.core
 
 import com.dazzle.puzzlev.core.db.GameLogDao
 import com.dazzle.puzzlev.core.db.GameMove
+import com.dazzle.puzzlev.core.db.HintKindCount
+import com.dazzle.puzzlev.core.db.HintUse
 import com.dazzle.puzzlev.core.db.PuzzleDao
 import com.dazzle.puzzlev.core.db.PuzzleRecord
 import com.dazzle.puzzlev.core.db.PuzzleStatus
@@ -10,6 +12,10 @@ import com.dazzle.puzzlev.core.db.SavedConfigDao
 import com.dazzle.puzzlev.core.db.SavedHint
 import com.dazzle.puzzlev.core.review.LoggedMove
 import com.dazzle.puzzlev.core.stats.Stats
+import com.dazzle.puzzlev.puzzles.akari.AkariGenerator
+import com.dazzle.puzzlev.puzzles.akari.AkariPuzzleInfo
+import com.dazzle.puzzlev.puzzles.akari.AkariSnapshot
+import com.dazzle.puzzlev.puzzles.akari.GeneratedAkari
 import com.dazzle.puzzlev.puzzles.sudoku.GeneratedPuzzle
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuEngine
 import com.dazzle.puzzlev.puzzles.sudoku.SudokuGenerator
@@ -60,6 +66,21 @@ class PuzzleRepository(
         }
     }
 
+    // ---- hint log (per-kind statistics) ----
+
+    fun recordHintUseAsync(recordId: Long, kind: String, elapsedMs: Long, now: Long = System.currentTimeMillis()) {
+        writeScope.launch {
+            writeLock.withLock { gameLogDao.insertHintUse(HintUse(recordId = recordId, kind = kind, elapsedMs = elapsedMs, createdAt = now)) }
+        }
+    }
+
+    /** Waits for queued writes first, like [moves]. */
+    suspend fun hintKindsOf(recordId: Long): List<Pair<String, Int>> =
+        writeLock.withLock { gameLogDao.hintKindsOf(recordId).map { it.kind to it.uses } }
+
+    val hintKinds: Flow<List<HintKindCount>> = gameLogDao.observeHintKinds()
+    fun hintKindsOfType(typeId: String): Flow<List<HintKindCount>> = gameLogDao.observeHintKindsForType(typeId)
+
     // ---- saved hints (disk cache, removed when the game ends) ----
 
     fun savedHints(recordId: Long): Flow<List<SavedHint>> = gameLogDao.observeHints(recordId)
@@ -72,26 +93,37 @@ class PuzzleRepository(
         }
     }
 
-    val savedSudokuConfigs: Flow<List<SavedConfig>> = savedConfigDao.observe(SudokuEngine.typeId)
+    // ---- saved configurations (per puzzle type) ----
 
-    /** Saves (or replaces, by name) a Sudoku generator configuration. */
-    suspend fun saveSudokuConfig(name: String, configJson: String, now: Long = System.currentTimeMillis()) {
-        savedConfigDao.upsert(
-            SavedConfig(typeId = SudokuEngine.typeId, name = name, configJson = configJson, createdAt = now, updatedAt = now)
-        )
+    fun savedConfigs(typeId: String): Flow<List<SavedConfig>> = savedConfigDao.observe(typeId)
+
+    val savedSudokuConfigs: Flow<List<SavedConfig>> = savedConfigDao.observe(SudokuEngine.typeId)
+    val savedAkariConfigs: Flow<List<SavedConfig>> = savedConfigDao.observe(AKARI_TYPE)
+
+    /** Saves (or replaces, by name) a generator configuration of [typeId]. */
+    suspend fun saveConfig(typeId: String, name: String, configJson: String, now: Long = System.currentTimeMillis()) {
+        savedConfigDao.upsert(SavedConfig(typeId = typeId, name = name, configJson = configJson, createdAt = now, updatedAt = now))
     }
+
+    suspend fun saveSudokuConfig(name: String, configJson: String) = saveConfig(SudokuEngine.typeId, name, configJson)
+    suspend fun saveAkariConfig(name: String, configJson: String) = saveConfig(AKARI_TYPE, name, configJson)
 
     suspend fun deleteSavedConfig(id: Long) = savedConfigDao.delete(id)
 
-    suspend fun latestInProgressSudoku(): PuzzleRecord? = dao.latestInProgress(SudokuEngine.typeId)
+    // ---- starting games ----
 
-    /** Starts a freshly generated puzzle. Any unfinished Sudoku is marked abandoned first. */
+    suspend fun latestInProgress(typeId: String): PuzzleRecord? = dao.latestInProgress(typeId)
+    suspend fun latestInProgressSudoku(): PuzzleRecord? = latestInProgress(SudokuEngine.typeId)
+    suspend fun latestInProgressAkari(): PuzzleRecord? = latestInProgress(AKARI_TYPE)
+
+    /** Starts a freshly generated Sudoku. Any unfinished Sudoku is marked abandoned first. */
     suspend fun startGenerated(
         g: GeneratedPuzzle,
         symbols: String? = null,
         now: Long = System.currentTimeMillis()
     ): PuzzleRecord =
         startNew(
+            typeId = SudokuEngine.typeId,
             seed = g.config.seed,
             generatorVersion = SudokuGenerator.VERSION,
             configJson = SudokuPuzzleInfo.fromGenerated(g, symbols).toJson(),
@@ -102,10 +134,22 @@ class PuzzleRepository(
     /** Starts the built-in Milestone 1 test puzzle (kept so nothing from M1 is lost). */
     suspend fun startTestPuzzle(now: Long = System.currentTimeMillis()): PuzzleRecord =
         startNew(
+            typeId = SudokuEngine.typeId,
             seed = null,
             generatorVersion = SudokuEngine.generatorVersion,
             configJson = SudokuPuzzleInfo.testPuzzle().toJson(),
             startStateJson = SudokuSnapshot(cells = SudokuEngine.TEST_PUZZLE).toJson(),
+            now = now
+        )
+
+    /** Starts a freshly generated Akari. Any unfinished Akari is marked abandoned first. */
+    suspend fun startAkari(g: GeneratedAkari, now: Long = System.currentTimeMillis()): PuzzleRecord =
+        startNew(
+            typeId = AKARI_TYPE,
+            seed = g.config.seed,
+            generatorVersion = AkariGenerator.VERSION,
+            configJson = AkariPuzzleInfo.fromGenerated(g).toJson(),
+            startStateJson = AkariSnapshot.of(g.puzzle).toJson(),
             now = now
         )
 
@@ -117,7 +161,7 @@ class PuzzleRepository(
             }
             gameLogDao.deleteHints(record.id)
         }
-        return insert(record.seed, record.generatorVersion, record.configJson, record.startStateJson, now)
+        return insert(record.typeId, record.seed, record.generatorVersion, record.configJson, record.startStateJson, now)
     }
 
     fun saveAsync(record: PuzzleRecord) {
@@ -131,21 +175,21 @@ class PuzzleRepository(
     }
 
     private suspend fun startNew(
-        seed: Long?, generatorVersion: Int, configJson: String, startStateJson: String, now: Long
+        typeId: String, seed: Long?, generatorVersion: Int, configJson: String, startStateJson: String, now: Long
     ): PuzzleRecord {
         // Queued behind any pending saves so a late save cannot revive an abandoned record.
         writeLock.withLock {
-            gameLogDao.deleteHintsOfUnfinished(SudokuEngine.typeId)
-            dao.abandonAllInProgress(SudokuEngine.typeId, now)
+            gameLogDao.deleteHintsOfUnfinished(typeId)
+            dao.abandonAllInProgress(typeId, now)
         }
-        return insert(seed, generatorVersion, configJson, startStateJson, now)
+        return insert(typeId, seed, generatorVersion, configJson, startStateJson, now)
     }
 
     private suspend fun insert(
-        seed: Long?, generatorVersion: Int, configJson: String, startStateJson: String, now: Long
+        typeId: String, seed: Long?, generatorVersion: Int, configJson: String, startStateJson: String, now: Long
     ): PuzzleRecord {
         val record = PuzzleRecord(
-            typeId = SudokuEngine.typeId,
+            typeId = typeId,
             seed = seed,
             generatorVersion = generatorVersion,
             configJson = configJson,
@@ -155,5 +199,9 @@ class PuzzleRepository(
             lastPlayedAt = now
         )
         return record.copy(id = dao.insert(record))
+    }
+
+    companion object {
+        const val AKARI_TYPE = "akari"
     }
 }

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +41,9 @@ fun SudokuBoard(
     hintCells: Set<Int>,
     highlightSame: Boolean,
     onSelect: ((Int) -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Pencil marks: per-cell digit bitmask (bit d = digit d); empty = none. */
+    notes: List<Int> = emptyList()
 ) {
     val n = layout.size
     val lineColor = MaterialTheme.colorScheme.outline
@@ -96,6 +100,10 @@ fun SudokuBoard(
                     if (onSelect != null) cellModifier = cellModifier.clickable { onSelect(i) }
                     Box(modifier = cellModifier, contentAlignment = Alignment.Center) {
                         val v = cells[i]
+                        val mask = notes.getOrElse(i) { 0 }
+                        if (v == 0 && mask != 0) {
+                            NoteGrid(mask, n, layout.boxCols, symbols, MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         if (v != 0) {
                             Text(
                                 text = symbols.getOrNull(v - 1)?.toString() ?: v.toString(),
@@ -107,6 +115,26 @@ fun SudokuBoard(
                                     else -> MaterialTheme.colorScheme.primary
                                 }
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Small digits laid out like the keypad (same number of columns as the box is wide). */
+@Composable
+private fun NoteGrid(mask: Int, n: Int, columns: Int, symbols: String, color: Color) {
+    val rows = (1..n).chunked(columns)
+    val size = when (n) { 4 -> 13.sp; 6 -> 11.sp; else -> 9.sp }
+    Column(Modifier.fillMaxSize().padding(1.dp)) {
+        for (row in rows) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                for (d in row) {
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        if (mask and (1 shl d) != 0) {
+                            Text(symbols.getOrNull(d - 1)?.toString() ?: d.toString(), fontSize = size, color = color)
                         }
                     }
                 }
