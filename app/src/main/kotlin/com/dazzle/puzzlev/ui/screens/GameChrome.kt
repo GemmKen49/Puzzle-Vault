@@ -389,7 +389,9 @@ fun HintMenuButton(enabled: Boolean, onHint: (HintKind) -> Unit, modifier: Modif
                 "Progress check" to HintKind.PROGRESS,
                 "Highlight a forced cell" to HintKind.FORCED_CELL,
                 "Reveal a forced value" to HintKind.REVEAL,
-                "Technique hint" to HintKind.TECHNIQUE
+                "Technique hint" to HintKind.TECHNIQUE,
+                "Highlight a wrong cell" to HintKind.WRONG_CELL,
+                "Fix a wrong cell" to HintKind.FIX_WRONG
             )
             for ((label, kind) in solving) DropdownMenuItem(text = { Text(label) }, onClick = { open = false; onHint(kind) })
             HorizontalDivider()

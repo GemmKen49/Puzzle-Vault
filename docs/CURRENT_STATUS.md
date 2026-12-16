@@ -1,12 +1,14 @@
 # Current status
-**Milestone:** 5 (Akari) delivered with pencil marks, the replace-number move rule and hint-type statistics; not yet built. Milestones 1-4 and updates up to 0.4.2 were built and confirmed working (0.4.2 confirmed as "nice" before this pass). Milestone 6 (Water Sort) has NOT been started.
+**Milestone:** 5 (Akari) built and confirmed working. Update 0.5.1 (wrong-cell hints, completion message, clearer Akari numbered cells) is delivered but not yet built. Milestone 6 (Water Sort) has NOT been started.
 
-**Completed (written):**
+**Completed in 0.5.1 (written):** hints "Highlight a wrong cell" and "Fix a wrong cell" for Sudoku and Akari; every hint recognises an already-complete correct puzzle; Akari numbered cells stand out from plain black cells.
+
+**Completed earlier (written):**
 - Akari: rules, solver, logic grading, generator with all four solution-count policies, hints, presets, saved configurations, game screen, setup screen, review, statistics, Home row, banner.
 - Sudoku: pencil marks by holding a digit button (hold time setting, optional auto-clear), 2-moves-and-1-erase replace rule, hint kinds recorded and shown in statistics.
 - Database v4; shared `GameChrome`.
 
-**Verified locally (real Kotlin compiler, JVM):** 115 unit tests pass. Akari: solver agrees with brute force on 395 random boards; every logical step agrees with the unique solution; generated puzzles are verified unique/exact-N/range by independent counts; forced-cell analysis equals the values shared by all solutions (both strategies); timeouts and cancels never become contradictions. All sizes and difficulties generate in well under a second to a few seconds in the sandbox. Sudoku generator output for old seeds is still byte-identical to Milestone 2.
+**Verified locally (real Kotlin compiler, JVM):** 125 unit tests pass. Akari: solver agrees with brute force on 395 random boards; every logical step agrees with the unique solution; generated puzzles are verified unique/exact-N/range by independent counts; forced-cell analysis equals the values shared by all solutions (both strategies); timeouts and cancels never become contradictions. All sizes and difficulties generate in well under a second to a few seconds in the sandbox. Sudoku generator output for old seeds is still byte-identical to Milestone 2.
 
 **Not verified:** all Android code (screens, hold gesture, GameChrome, navigation, Room including migration 3 -> 4), `SudokuRulesTest` and the JSON-dependent cases of `SudokuPuzzleInfoTest`. The GitHub Actions run is the first real check.
 
@@ -17,7 +19,9 @@
 - Pencil marks and dots are not recorded in the review.
 - Older games have no hint-type data ("Type not recorded") and no move log.
 - The Akari banner is a drawn placeholder (`banner_akari.xml`).
+- "Wrong" means provably wrong by itself; entries that are only wrong in combination are reported as a conflicting set, and Fix refuses to guess among them.
+- Akari dots are notes, so a wrong dot (a note on a cell that actually needs a bulb) is not reported.
 
-**Build status:** 0.5.0-m5 not yet built.
+**Build status:** 0.5.1 not yet built.
 
-**Next planned task:** fix any build/test failures, then wait for approval of Milestone 6 (Water Sort).
+**Next planned task:** fix any build/test failures from 0.5.1, then wait for approval of Milestone 6 (Water Sort).

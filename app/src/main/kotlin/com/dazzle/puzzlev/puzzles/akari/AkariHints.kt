@@ -163,12 +163,105 @@ class AkariHintRequest(
 object AkariHintEngine {
     const val COUNT_CAP = 500
 
-    fun run(req: AkariHintRequest, limits: SearchLimits): HintOutcome = when (req.kind) {
-        HintKind.PROGRESS -> progress(req, limits)
-        HintKind.FORCED_CELL -> forcedCell(req, limits)
-        HintKind.REVEAL -> reveal(req, limits)
-        HintKind.TECHNIQUE -> technique(req, limits)
-        HintKind.COUNT -> countStart(req, limits)
+    const val ALREADY_COMPLETE = "The puzzle is already complete and correct. Press Check to finish it."
+
+    fun run(req: AkariHintRequest, limits: SearchLimits): HintOutcome {
+        // A finished, correct board has nothing left to hint at; say so instead of "no safe cells".
+        if (req.kind != HintKind.COUNT && AkariRules.isSolved(req.puzzle, req.bulbs)) {
+            return HintOutcome.Message(ALREADY_COMPLETE, countsAsHint = false)
+        }
+        return when (req.kind) {
+            HintKind.PROGRESS -> progress(req, limits)
+            HintKind.FORCED_CELL -> forcedCell(req, limits)
+            HintKind.REVEAL -> reveal(req, limits)
+            HintKind.TECHNIQUE -> technique(req, limits)
+            HintKind.WRONG_CELL -> wrongCell(req, limits)
+            HintKind.FIX_WRONG -> fixWrong(req, limits)
+            HintKind.COUNT -> countStart(req, limits)
+        }
+    }
+
+    // ---- wrong bulbs ----
+
+    private sealed interface WrongScan {
+        data object Fine : WrongScan
+        data class Definite(val cells: List<Int>) : WrongScan
+        data class Combination(val core: Set<Int>, val minimal: Boolean) : WrongScan
+        data class Unknown(val reason: StopReason) : WrongScan
+    }
+
+    /**
+     * A bulb is *provably wrong* when the puzzle with only that bulb placed has no solution, whatever else the player
+     * placed. A bulb that belongs to any valid solution is never called wrong.
+     */
+    private fun scanWrong(req: AkariHintRequest, limits: SearchLimits): WrongScan {
+        val p = req.puzzle
+        when (val c = AkariAnalyzer.completion(p, req.bulbs, req.cache, limits)) {
+            is Completion.Compatible -> return WrongScan.Fine
+            is Completion.Unknown -> return WrongScan.Unknown(c.reason)
+            is Completion.Contradiction -> Unit
+        }
+        val entries = p.whiteCells.filter { req.bulbs[it] }
+        val definite = ArrayList<Int>()
+        var stop: StopReason? = null
+        for (e in entries) {
+            limits.stopReason()?.let { stop = it }
+            if (stop != null) break
+            val alone = BooleanArray(p.cells).also { it[e] = true }
+            if (req.cache.findCompatible(alone) != null) continue
+            when (val r = AkariSolver.solve(p, AkariSolver.initialState(p, alone), limits)) {
+                is SolveResult.Solved -> req.cache.add(r.solution)
+                SolveResult.NoSolutionProven -> definite += e
+                SolveResult.TimedOut -> stop = StopReason.TIMED_OUT
+                SolveResult.Cancelled -> stop = StopReason.CANCELLED
+                else -> stop = StopReason.TIMED_OUT
+            }
+        }
+        if (definite.isNotEmpty()) return WrongScan.Definite(definite)
+        stop?.let { return WrongScan.Unknown(it) }
+
+        var core = entries.toMutableList()
+        var minimal = true
+        for (e in entries) {
+            if (limits.stopReason() != null) { minimal = false; break }
+            val without = core - e
+            val trial = BooleanArray(p.cells).also { b -> without.forEach { b[it] = true } }
+            when (AkariAnalyzer.completion(p, trial, req.cache, limits)) {
+                is Completion.Contradiction -> core = without.toMutableList()
+                is Completion.Compatible -> Unit
+                is Completion.Unknown -> { minimal = false; break }
+            }
+        }
+        return WrongScan.Combination(core.toSet(), minimal)
+    }
+
+    private fun wrongCell(req: AkariHintRequest, limits: SearchLimits): HintOutcome = when (val scan = scanWrong(req, limits)) {
+        WrongScan.Fine -> HintOutcome.Message("Nothing is provably wrong: every bulb fits at least one valid solution.")
+        is WrongScan.Definite -> HintOutcome.Message(
+            (if (scan.cells.size == 1) "This bulb cannot be right" else "${scan.cells.size} bulbs cannot be right") +
+                ": no valid solution has a bulb ${if (scan.cells.size == 1) "there" else "in those cells"} (highlighted).",
+            cells = scan.cells.toSet()
+        )
+        is WrongScan.Combination -> HintOutcome.Message(
+            "No single bulb is wrong on its own, but these ${scan.core.size} cannot all be right together (highlighted)" +
+                (if (scan.minimal) "." else "; the set may include more than strictly necessary."),
+            cells = scan.core
+        )
+        is WrongScan.Unknown -> unknown(scan.reason, req.budgetSeconds)
+    }
+
+    private fun fixWrong(req: AkariHintRequest, limits: SearchLimits): HintOutcome = when (val scan = scanWrong(req, limits)) {
+        WrongScan.Fine -> HintOutcome.Message("Nothing to fix: every bulb fits at least one valid solution.", countsAsHint = false)
+        is WrongScan.Combination -> HintOutcome.Message(
+            "No single bulb is provably wrong, so I cannot pick one to remove. They only conflict together (highlighted).",
+            cells = scan.core, countsAsHint = false
+        )
+        is WrongScan.Unknown -> unknown(scan.reason, req.budgetSeconds)
+        // a bulb that no solution has means "no bulb" is the right state there, so the fix is always determined
+        is WrongScan.Definite -> HintOutcome.Replace(
+            scan.cells.first(), 2,
+            "The bulb at ${req.puzzle.cellName(scan.cells.first())} was wrong: no valid solution has one there. I removed it and marked a dot."
+        )
     }
 
     private fun progress(req: AkariHintRequest, limits: SearchLimits): HintOutcome =

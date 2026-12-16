@@ -1,4 +1,12 @@
 # Changelog
+## 0.5.1
+- New hint "Highlight a wrong cell": highlights entries (Sudoku numbers, Akari bulbs) that no valid solution contains. If nothing is wrong alone but entries conflict together, it highlights the smallest conflicting set. Puzzles with several solutions are handled safely: an entry that fits any valid solution is never called wrong.
+- New hint "Fix a wrong cell": replaces a provably wrong entry with the correct value when that value is forced, otherwise just removes it and lists the possibilities; for Akari the wrong bulb is removed and a dot left.
+- Hints now say when the puzzle is already complete and correct instead of "no safe cells"; this is not counted as a hint.
+- Akari: numbered black cells are now a lighter slate with a bright frame, clearly different from plain black cells.
+- Hint statistics include the two new hint types.
+- Tests: wrong-cell and fix hints (Sudoku and Akari, unique and multi-solution), completed-grid messages, budgets.
+
 ## 0.5.0-m5
 - **Akari**: second puzzle type with its own generator (seeded, verified solution count, 5x5 / 7x7 / 10x10 / 14x14, black-cell share, numbers share, difficulty by logic), solver, hints (progress check, forced cell, reveal, technique, solution count), presets, saved configurations, statistics, history and match review. Tap = bulb, hold = "no bulb" dot. Home gets an Akari picture row.
 - **Pencil marks** in Sudoku: hold a digit button to add or remove a mark on the selected empty cell. Hold time is an Accessibility setting (200-500 ms, 10 ms steps). Optional automatic clearing from peers. Marks are saved with the game and are not moves.

@@ -85,3 +85,8 @@ Adds in Milestone 3: `size`, `variants`, `symbols` (null = digits), `policy`, `p
 - `GameSummary.hintBreakdown(hintsUsed, kinds)`; `performance(..., hintKinds)`.
 - `MoveReplay.describeAkari(move, size)`.
 - Settings: `SettingsStore.holdMs` (200-500, step 10, default 300), `autoClearNotes`.
+
+## 0.5.1
+- `HintKind` gains `WRONG_CELL` and `FIX_WRONG`; `HintOutcome.Replace(cell, digit, text)` (Sudoku: digit 0 = remove only; Akari: digit 2 = remove bulb and leave a dot).
+- `HintEngine.ALREADY_COMPLETE` / `AkariHintEngine.ALREADY_COMPLETE`: returned by every hint kind except COUNT when the puzzle is already complete and correct.
+- Hint statistics labels: "Wrong-cell highlights", "Wrong-cell fixes".

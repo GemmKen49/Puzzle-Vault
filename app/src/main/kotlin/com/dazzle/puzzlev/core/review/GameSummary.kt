@@ -14,7 +14,9 @@ object GameSummary {
         "PROGRESS" to "Progress checks",
         "FORCED_CELL" to "Forced-cell highlights",
         "REVEAL" to "Forced-value reveals",
-        "TECHNIQUE" to "Technique hints"
+        "TECHNIQUE" to "Technique hints",
+        "WRONG_CELL" to "Wrong-cell highlights",
+        "FIX_WRONG" to "Wrong-cell fixes"
     )
 
     /** Per-kind rows with a non-zero count, plus "Type not recorded" for hints used before types were logged. */

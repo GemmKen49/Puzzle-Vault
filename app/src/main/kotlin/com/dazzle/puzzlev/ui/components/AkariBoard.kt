@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +25,10 @@ import androidx.compose.ui.unit.sp
 import com.dazzle.puzzlev.puzzles.akari.AkariPuzzle
 import com.dazzle.puzzlev.puzzles.akari.AkariRules
 
-private val BLACK_CELL = Color(0xFF212121)
+/** Black cells without a number are plain and very dark; numbered cells are a lighter slate with a bright frame so they are easy to tell apart. */
+private val BLACK_CELL = Color(0xFF050505)
+private val NUMBERED_CELL = Color(0xFF455A64)
+private val NUMBER_FRAME = Color(0xFFECEFF1)
 private val LIT_CELL = Color(0xFFFFF59D)
 private val BULB = Color(0xFFFFB300)
 private val BULB_BAD = Color(0xFFE53935)
@@ -60,7 +64,9 @@ fun AkariBoard(
                 for (c in 0 until n) {
                     val i = r * n + c
                     val black = puzzle.black[i]
+                    val numbered = black && puzzle.clue[i] >= 0
                     val bg = when {
+                        numbered -> NUMBERED_CELL
                         black -> BLACK_CELL
                         i == focus -> MaterialTheme.colorScheme.primaryContainer
                         i in hintCells -> hintBg
@@ -75,6 +81,9 @@ fun AkariBoard(
                             drawLine(line, Offset(size.width, 0f), Offset(size.width, size.height), 0.6.dp.toPx())
                             drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 0.6.dp.toPx())
                         }
+                    if (numbered) {
+                        cellModifier = cellModifier.padding(2.dp).border(1.5.dp, NUMBER_FRAME)
+                    }
                     if (!black && (onTap != null || onHold != null)) {
                         cellModifier = cellModifier.tapOrHold(true, holdMs, { onTap?.invoke(i) }, { onHold?.invoke(i) })
                     }

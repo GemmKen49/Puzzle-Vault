@@ -1,9 +1,17 @@
 package com.dazzle.puzzlev.puzzles.sudoku
 
 import com.dazzle.puzzlev.engine.SearchLimits
+import com.dazzle.puzzlev.engine.SolveResult
 import com.dazzle.puzzlev.engine.StopReason
 
-enum class HintKind { PROGRESS, FORCED_CELL, REVEAL, TECHNIQUE, COUNT }
+enum class HintKind {
+    PROGRESS, FORCED_CELL, REVEAL, TECHNIQUE,
+    /** Highlights entries that are provably wrong. */
+    WRONG_CELL,
+    /** Replaces a provably wrong entry with the correct value (or removes it if the value is not forced). */
+    FIX_WRONG,
+    COUNT
+}
 
 sealed interface HintOutcome {
     /**
@@ -19,6 +27,12 @@ sealed interface HintOutcome {
 
     /** [digit] is forced in [cell]; the caller writes it into the grid. */
     data class Reveal(val cell: Int, val digit: Int, val text: String) : HintOutcome
+
+    /**
+     * A wrong entry in [cell] is replaced by [digit]; digit 0 means "just remove it" (the right value is not forced).
+     * For Akari: the bulb is removed and, if [digit] is 2, a "no bulb" dot is left.
+     */
+    data class Replace(val cell: Int, val digit: Int, val text: String) : HintOutcome
 }
 
 class HintRequest(
@@ -42,12 +56,133 @@ class HintRequest(
  */
 object HintEngine {
 
-    fun run(req: HintRequest, limits: SearchLimits): HintOutcome = when (req.kind) {
-        HintKind.PROGRESS -> progress(req, limits)
-        HintKind.FORCED_CELL -> forcedCell(req, limits)
-        HintKind.REVEAL -> reveal(req, limits)
-        HintKind.TECHNIQUE -> technique(req, limits)
-        HintKind.COUNT -> countStart(req, limits)
+    const val ALREADY_COMPLETE = "The puzzle is already complete and correct. Press Check to finish it."
+
+    fun run(req: HintRequest, limits: SearchLimits): HintOutcome {
+        // A finished, correct grid has nothing left to hint at; say so instead of "no safe cells".
+        if (req.kind != HintKind.COUNT && SudokuRules.isSolved(req.layout, req.grid)) {
+            return HintOutcome.Message(ALREADY_COMPLETE, countsAsHint = false)
+        }
+        return when (req.kind) {
+            HintKind.PROGRESS -> progress(req, limits)
+            HintKind.FORCED_CELL -> forcedCell(req, limits)
+            HintKind.REVEAL -> reveal(req, limits)
+            HintKind.TECHNIQUE -> technique(req, limits)
+            HintKind.WRONG_CELL -> wrongCell(req, limits)
+            HintKind.FIX_WRONG -> fixWrong(req, limits)
+            HintKind.COUNT -> countStart(req, limits)
+        }
+    }
+
+    // ---- wrong entries ----
+
+    private sealed interface WrongScan {
+        /** Every entry fits at least one valid solution (and so do they all together). */
+        data object Fine : WrongScan
+        /** Entries that appear in no valid solution at all. */
+        data class Definite(val cells: List<Int>) : WrongScan
+        /** Each entry fits some solution alone, but these cannot all hold together. */
+        data class Combination(val core: Set<Int>, val minimal: Boolean) : WrongScan
+        data class Unknown(val reason: StopReason) : WrongScan
+    }
+
+    private fun entriesOf(req: HintRequest): List<Int> = req.grid.indices.filter { req.grid[it] != 0 && req.start[it] == 0 }
+
+    /**
+     * An entry is *provably wrong* when the puzzle's own numbers plus that single entry have no solution,
+     * whatever else the player has entered. Nothing is compared with one arbitrary solution, so in a puzzle with
+     * several solutions an entry that belongs to any of them is never called wrong.
+     */
+    private fun scanWrong(req: HintRequest, limits: SearchLimits): WrongScan {
+        val layout = req.layout
+        when (val c = PossibilityAnalyzer.completion(layout, req.grid, req.cache, limits)) {
+            is PossibilityAnalyzer.Completion.Compatible -> return WrongScan.Fine
+            is PossibilityAnalyzer.Completion.Unknown -> return WrongScan.Unknown(c.reason)
+            is PossibilityAnalyzer.Completion.Contradiction -> Unit
+        }
+        val entries = entriesOf(req)
+        val definite = ArrayList<Int>()
+        var stop: StopReason? = null
+        for (e in entries) {
+            limits.stopReason()?.let { stop = it }
+            if (stop != null) break
+            val trial = req.start.copyOf()
+            trial[e] = req.grid[e]
+            if (req.cache.findCompatible(trial) != null) continue
+            when (val r = SudokuSolver.solve(layout, trial, null, limits)) {
+                is SolveResult.Solved -> req.cache.add(r.solution)
+                SolveResult.NoSolutionProven -> definite += e
+                SolveResult.TimedOut -> stop = StopReason.TIMED_OUT
+                SolveResult.Cancelled -> stop = StopReason.CANCELLED
+                else -> stop = StopReason.TIMED_OUT
+            }
+        }
+        // anything proven wrong before a stop is still true; report it
+        if (definite.isNotEmpty()) return WrongScan.Definite(definite)
+        stop?.let { return WrongScan.Unknown(it) }
+
+        // no entry is wrong alone: shrink the set of entries to a core that is still contradictory
+        var core = entries.toMutableList()
+        var minimal = true
+        for (e in entries) {
+            if (limits.stopReason() != null) { minimal = false; break }
+            val without = core - e
+            val trial = req.start.copyOf()
+            for (x in without) trial[x] = req.grid[x]
+            when (PossibilityAnalyzer.completion(layout, trial, req.cache, limits)) {
+                is PossibilityAnalyzer.Completion.Contradiction -> core = without.toMutableList()
+                is PossibilityAnalyzer.Completion.Compatible -> Unit
+                is PossibilityAnalyzer.Completion.Unknown -> { minimal = false; break }
+            }
+        }
+        return WrongScan.Combination(core.toSet(), minimal)
+    }
+
+    private fun wrongCell(req: HintRequest, limits: SearchLimits): HintOutcome = when (val scan = scanWrong(req, limits)) {
+        WrongScan.Fine -> HintOutcome.Message("Nothing is provably wrong: every entry fits at least one valid solution.")
+        is WrongScan.Definite -> HintOutcome.Message(
+            (if (scan.cells.size == 1) "This entry cannot be right" else "${scan.cells.size} entries cannot be right") +
+                ": no valid solution has ${if (scan.cells.size == 1) "it" else "them"} (highlighted).",
+            cells = scan.cells.toSet(), select = scan.cells.first()
+        )
+        is WrongScan.Combination -> HintOutcome.Message(
+            "No single entry is wrong on its own, but these ${scan.core.size} cannot all be right together (highlighted)" +
+                (if (scan.minimal) "." else "; the set may include more than strictly necessary."),
+            cells = scan.core
+        )
+        is WrongScan.Unknown -> unknown(scan.reason, req.budgetSeconds)
+    }
+
+    private fun fixWrong(req: HintRequest, limits: SearchLimits): HintOutcome {
+        val layout = req.layout
+        return when (val scan = scanWrong(req, limits)) {
+            WrongScan.Fine -> HintOutcome.Message("Nothing to fix: every entry fits at least one valid solution.", countsAsHint = false)
+            is WrongScan.Combination -> HintOutcome.Message(
+                "No single entry is provably wrong, so I cannot pick one to replace. They only conflict together (highlighted).",
+                cells = scan.core, countsAsHint = false
+            )
+            is WrongScan.Unknown -> unknown(scan.reason, req.budgetSeconds)
+            is WrongScan.Definite -> {
+                val target = req.selected?.takeIf { it in scan.cells } ?: scan.cells.first()
+                val name = layout.cellName(target).replaceFirstChar { it.uppercase() }
+                // the right value is judged from the puzzle's own numbers, so other wrong entries cannot mislead it
+                val a = PossibilityAnalyzer.analyze(layout, req.start, req.cache, limits, onlyCells = setOf(target))
+                val found = (a as? PossibilityAnalyzer.Analysis.Found)?.possibilities
+                val forced = found?.forcedValue(target)
+                when {
+                    forced != null -> HintOutcome.Replace(
+                        target, forced, "$name was wrong. Replaced it: ${sym(req, forced)} is the value in every valid solution."
+                    )
+                    found != null && found.complete -> HintOutcome.Replace(
+                        target, 0,
+                        "$name was wrong, so I removed it. Valid solutions use " +
+                            found.possibleDigits(target).joinToString(", ") { sym(req, it) } +
+                            " there; the value is not forced, so nothing was filled in."
+                    )
+                    else -> HintOutcome.Replace(target, 0, "$name was wrong, so I removed it.")
+                }
+            }
+        }
     }
 
     // ---- hint kinds ----

@@ -312,6 +312,29 @@ class SudokuViewModel(
                     hintSavable = false
                 }
             }
+            is HintOutcome.Replace -> {
+                val c = outcome.cell
+                if (!givens[c] && cells[c] != 0) {
+                    accumulate()
+                    // like any replacement: an erase, then the new number (hint moves are not counted as player moves)
+                    logMove(rec, c, 0, LoggedMove.SOURCE_HINT)
+                    cells[c] = 0
+                    if (outcome.digit != 0) {
+                        cells[c] = outcome.digit
+                        logMove(rec, c, outcome.digit, LoggedMove.SOURCE_HINT)
+                    }
+                    notes[c] = 0
+                    selected = c
+                    hintText = outcome.text
+                    hintCells = setOf(c)
+                    hintSavable = true
+                    record = rec.copy(hintsUsed = rec.hintsUsed + 1)
+                    repo.recordHintUseAsync(rec.id, lastHintKind.name, playtimeMs)
+                } else {
+                    hintText = "The grid changed while I was thinking, so that hint was discarded."
+                    hintSavable = false
+                }
+            }
         }
         persist()
     }

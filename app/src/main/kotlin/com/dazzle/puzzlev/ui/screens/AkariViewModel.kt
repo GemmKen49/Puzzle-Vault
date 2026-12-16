@@ -279,6 +279,23 @@ class AkariViewModel(
                 record = rec.copy(hintsUsed = rec.hintsUsed + 1)
                 repo.recordHintUseAsync(rec.id, lastHintKind.name, playtimeMs)
             }
+            is HintOutcome.Replace -> {
+                val cell = outcome.cell
+                if (bulbs[cell]) {
+                    accumulate()
+                    bulbs[cell] = false
+                    logMove(rec, cell, 0, LoggedMove.SOURCE_HINT)
+                    if (outcome.digit == 2) dots[cell] = true
+                    hintText = outcome.text
+                    hintCells = setOf(cell)
+                    hintSavable = true
+                    record = rec.copy(hintsUsed = rec.hintsUsed + 1)
+                    repo.recordHintUseAsync(rec.id, lastHintKind.name, playtimeMs)
+                } else {
+                    hintText = "The board changed while I was thinking, so that hint was discarded."
+                    hintSavable = false
+                }
+            }
         }
         persist()
     }
