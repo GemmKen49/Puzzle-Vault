@@ -4,14 +4,12 @@ import com.dazzle.puzzlev.engine.SearchLimits
 import com.dazzle.puzzlev.engine.SolveResult
 import com.dazzle.puzzlev.engine.StopReason
 
-enum class HintKind {
-    PROGRESS, FORCED_CELL, REVEAL, TECHNIQUE,
-    /** Highlights entries that are provably wrong. */
-    WRONG_CELL,
-    /** Replaces a provably wrong entry with the correct value (or removes it if the value is not forced). */
-    FIX_WRONG,
-    COUNT
-}
+/**
+ * FORCED_CELL highlights a cell: normally one whose value is forced (a correct cell to fill next), but if any entry is
+ * provably wrong it highlights the wrong entries instead. REVEAL fills in the forced value of a cell, or, if an entry is
+ * provably wrong, replaces that entry with the right value (or removes it when the right value is not forced).
+ */
+enum class HintKind { PROGRESS, FORCED_CELL, REVEAL, TECHNIQUE, COUNT }
 
 sealed interface HintOutcome {
     /**
@@ -68,8 +66,6 @@ object HintEngine {
             HintKind.FORCED_CELL -> forcedCell(req, limits)
             HintKind.REVEAL -> reveal(req, limits)
             HintKind.TECHNIQUE -> technique(req, limits)
-            HintKind.WRONG_CELL -> wrongCell(req, limits)
-            HintKind.FIX_WRONG -> fixWrong(req, limits)
             HintKind.COUNT -> countStart(req, limits)
         }
     }
@@ -138,7 +134,7 @@ object HintEngine {
         return WrongScan.Combination(core.toSet(), minimal)
     }
 
-    private fun wrongCell(req: HintRequest, limits: SearchLimits): HintOutcome = when (val scan = scanWrong(req, limits)) {
+    private fun wrongCell(req: HintRequest, limits: SearchLimits, scan: WrongScan): HintOutcome = when (scan) {
         WrongScan.Fine -> HintOutcome.Message("Nothing is provably wrong: every entry fits at least one valid solution.")
         is WrongScan.Definite -> HintOutcome.Message(
             (if (scan.cells.size == 1) "This entry cannot be right" else "${scan.cells.size} entries cannot be right") +
@@ -153,9 +149,9 @@ object HintEngine {
         is WrongScan.Unknown -> unknown(scan.reason, req.budgetSeconds)
     }
 
-    private fun fixWrong(req: HintRequest, limits: SearchLimits): HintOutcome {
+    private fun fixWrong(req: HintRequest, limits: SearchLimits, scan: WrongScan): HintOutcome {
         val layout = req.layout
-        return when (val scan = scanWrong(req, limits)) {
+        return when (scan) {
             WrongScan.Fine -> HintOutcome.Message("Nothing to fix: every entry fits at least one valid solution.", countsAsHint = false)
             is WrongScan.Combination -> HintOutcome.Message(
                 "No single entry is provably wrong, so I cannot pick one to replace. They only conflict together (highlighted).",
@@ -201,6 +197,12 @@ object HintEngine {
         }
 
     private fun forcedCell(req: HintRequest, limits: SearchLimits): HintOutcome {
+        // Wrong entries come first: if something is provably wrong, that is what to look at.
+        when (val scan = scanWrong(req, limits)) {
+            is WrongScan.Definite, is WrongScan.Combination -> return wrongCell(req, limits, scan)
+            is WrongScan.Unknown -> return unknown(scan.reason, req.budgetSeconds)
+            WrongScan.Fine -> Unit
+        }
         val a = PossibilityAnalyzer.analyze(req.layout, req.grid, req.cache, limits)
         return when (a) {
             is PossibilityAnalyzer.Analysis.Contradiction -> contradiction(a.byRules, a.conflictingCells)
@@ -227,6 +229,11 @@ object HintEngine {
     }
 
     private fun reveal(req: HintRequest, limits: SearchLimits): HintOutcome {
+        when (val scan = scanWrong(req, limits)) {
+            is WrongScan.Definite, is WrongScan.Combination -> return fixWrong(req, limits, scan)
+            is WrongScan.Unknown -> return unknown(scan.reason, req.budgetSeconds)
+            WrongScan.Fine -> Unit
+        }
         val layout = req.layout
         val sel = req.selected?.takeIf { it in req.grid.indices && req.grid[it] == 0 }
         val a = PossibilityAnalyzer.analyze(layout, req.grid, req.cache, limits, onlyCells = sel?.let { setOf(it) })

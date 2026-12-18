@@ -387,11 +387,9 @@ fun HintMenuButton(enabled: Boolean, onHint: (HintKind) -> Unit, modifier: Modif
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val solving = listOf(
                 "Progress check" to HintKind.PROGRESS,
-                "Highlight a forced cell" to HintKind.FORCED_CELL,
-                "Reveal a forced value" to HintKind.REVEAL,
-                "Technique hint" to HintKind.TECHNIQUE,
-                "Highlight a wrong cell" to HintKind.WRONG_CELL,
-                "Fix a wrong cell" to HintKind.FIX_WRONG
+                "Highlight a cell" to HintKind.FORCED_CELL,
+                "Reveal a cell" to HintKind.REVEAL,
+                "Technique hint" to HintKind.TECHNIQUE
             )
             for ((label, kind) in solving) DropdownMenuItem(text = { Text(label) }, onClick = { open = false; onHint(kind) })
             HorizontalDivider()

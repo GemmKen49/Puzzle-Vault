@@ -90,3 +90,6 @@ Adds in Milestone 3: `size`, `variants`, `symbols` (null = digits), `policy`, `p
 - `HintKind` gains `WRONG_CELL` and `FIX_WRONG`; `HintOutcome.Replace(cell, digit, text)` (Sudoku: digit 0 = remove only; Akari: digit 2 = remove bulb and leave a dot).
 - `HintEngine.ALREADY_COMPLETE` / `AkariHintEngine.ALREADY_COMPLETE`: returned by every hint kind except COUNT when the puzzle is already complete and correct.
 - Hint statistics labels: "Wrong-cell highlights", "Wrong-cell fixes".
+
+## 0.5.2
+- `HintKind.WRONG_CELL` / `FIX_WRONG` (added in 0.5.1, never released) are removed: `FORCED_CELL` and `REVEAL` handle wrong entries first. `HintOutcome.Replace` stays.

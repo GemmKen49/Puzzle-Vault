@@ -13,8 +13,8 @@ android {
         applicationId = "com.dazzle.puzzlev"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "0.5.1"
+        versionCode = 9
+        versionName = "0.5.2"
     }
 
     // Private repo: fixed keystore committed so every build is signed with the same key

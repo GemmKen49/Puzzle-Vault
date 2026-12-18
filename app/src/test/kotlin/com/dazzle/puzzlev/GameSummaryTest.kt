@@ -50,7 +50,7 @@ class GameSummaryTest {
     @Test
     fun hintBreakdownListsKindsAndTheUnrecordedRemainder() {
         val rows = GameSummary.hintBreakdown(7, listOf("REVEAL" to 2, "PROGRESS" to 3, "TECHNIQUE" to 0))
-        assertEquals(listOf("Progress checks" to 3, "Forced-value reveals" to 2, "Type not recorded" to 2), rows)
+        assertEquals(listOf("Progress checks" to 3, "Cell reveals" to 2, "Type not recorded" to 2), rows)
         assertTrue(GameSummary.hintBreakdown(0, emptyList()).isEmpty())
         val perf = GameSummary.performance("SOLVED", 1000, 1, 5, 1, 2, 3, emptyList(), { "t$it" }, listOf("PROGRESS" to 5)).toMap()
         assertEquals("5", perf["   Progress checks"])

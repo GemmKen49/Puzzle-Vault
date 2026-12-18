@@ -1,4 +1,9 @@
 # Changelog
+## 0.5.2
+- Akari: walls and empty cells could blend together in dark mode (empty cells followed the theme and looked black). The board now uses a fixed palette: near-black walls, slate numbered walls with a bright frame, light grey empty cells, yellow lit cells, stronger grid lines.
+- "Highlight a wrong cell" and "Fix a wrong cell" are merged into the normal hints: "Highlight a cell" shows a correct forced cell, or the wrong entries if there is a conflict; "Reveal a cell" fills in a correct value, or replaces/removes a wrong entry if there is a conflict. Hint statistics now say "Cell highlights" and "Cell reveals".
+- Added `docs/SCORING_SPEC_DRAFT.md` (your draft) and `docs/SCORING_PROPOSAL.md` (review, gaps and proposed values). No scoring code yet.
+
 ## 0.5.1
 - New hint "Highlight a wrong cell": highlights entries (Sudoku numbers, Akari bulbs) that no valid solution contains. If nothing is wrong alone but entries conflict together, it highlights the smallest conflicting set. Puzzles with several solutions are handled safely: an entry that fits any valid solution is never called wrong.
 - New hint "Fix a wrong cell": replaces a provably wrong entry with the correct value when that value is forced, otherwise just removes it and lists the possibilities; for Akari the wrong bulb is removed and a dot left.

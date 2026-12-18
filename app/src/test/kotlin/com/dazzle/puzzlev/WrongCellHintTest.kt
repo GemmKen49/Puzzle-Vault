@@ -58,25 +58,30 @@ class WrongCellHintTest {
     // ---------- Sudoku ----------
 
     @Test
-    fun aWrongEntryIsHighlighted_andCorrectOnesAreNot() {
+    fun aWrongEntryIsHighlighted_andWithoutOneTheNormalHintApplies() {
         val (cell, d) = wrongEntries(1).single()
         val g = start; g[cell] = d
-        val m = HintEngine.run(req(HintKind.WRONG_CELL, g), open) as HintOutcome.Message
+        val m = HintEngine.run(req(HintKind.FORCED_CELL, g), open) as HintOutcome.Message
         assertEquals(setOf(cell), m.cells)
         assertTrue(m.text, m.text.contains("cannot be right"))
 
         val ok = start
         for (i in ok.indices.filter { ok[it] == 0 }.take(6)) ok[i] = solution[i]
-        val fine = HintEngine.run(req(HintKind.WRONG_CELL, ok), open) as HintOutcome.Message
-        assertTrue(fine.text, fine.text.startsWith("Nothing is provably wrong"))
-        assertTrue(fine.cells.isEmpty())
+        // nothing wrong: the same hint points at a correct, forced cell instead
+        val fine = HintEngine.run(req(HintKind.FORCED_CELL, ok), open) as HintOutcome.Message
+        assertTrue(fine.text, fine.text.startsWith("Look at"))
+        assertEquals(1, fine.cells.size)
+        assertEquals(0, ok[fine.cells.first()])
+        // and reveal fills in a correct value rather than replacing anything
+        val rev = HintEngine.run(req(HintKind.REVEAL, ok), open) as HintOutcome.Reveal
+        assertEquals(solution[rev.cell], rev.digit)
     }
 
     @Test
     fun everyWrongEntryIsFoundWhenSeveralExist() {
         val wrong = wrongEntries(2)
         val g = start; for ((c, d) in wrong) g[c] = d
-        val m = HintEngine.run(req(HintKind.WRONG_CELL, g), open) as HintOutcome.Message
+        val m = HintEngine.run(req(HintKind.FORCED_CELL, g), open) as HintOutcome.Message
         assertEquals(wrong.map { it.first }.toSet(), m.cells)
     }
 
@@ -84,11 +89,11 @@ class WrongCellHintTest {
     fun fixReplacesTheWrongEntryWithTheForcedValue() {
         val wrong = wrongEntries(2)
         val g = start; for ((c, d) in wrong) g[c] = d
-        val r = HintEngine.run(req(HintKind.FIX_WRONG, g), open) as HintOutcome.Replace
+        val r = HintEngine.run(req(HintKind.REVEAL, g), open) as HintOutcome.Replace
         assertEquals(wrong[0].first, r.cell)
         assertEquals(solution[r.cell], r.digit)
         // with a selection, the selected wrong entry is the one fixed
-        val r2 = HintEngine.run(req(HintKind.FIX_WRONG, g, selected = wrong[1].first), open) as HintOutcome.Replace
+        val r2 = HintEngine.run(req(HintKind.REVEAL, g, selected = wrong[1].first), open) as HintOutcome.Replace
         assertEquals(wrong[1].first, r2.cell)
         assertEquals(solution[r2.cell], r2.digit)
     }
@@ -104,7 +109,7 @@ class WrongCellHintTest {
                 SudokuRules.conflicts(layout, p.puzzle.copyOf().also { it[cell] = v }).isEmpty()
         }
         val g = p.puzzle.copyOf(); g[cell] = d
-        val r = HintEngine.run(req(HintKind.FIX_WRONG, g, p.puzzle), open) as HintOutcome.Replace
+        val r = HintEngine.run(req(HintKind.REVEAL, g, p.puzzle), open) as HintOutcome.Replace
         assertEquals(cell, r.cell)
         assertEquals("not forced, so nothing may be filled in", 0, r.digit)
         assertTrue(r.text, r.text.contains("not forced"))
@@ -118,10 +123,10 @@ class WrongCellHintTest {
         val a = diff[0]
         val b = diff.first { it != a && sols[0][it] != sols[1][it] }
         val g = p.puzzle.copyOf(); g[a] = sols[0][a]; g[b] = sols[1][b]
-        val w = HintEngine.run(req(HintKind.WRONG_CELL, g, p.puzzle), open) as HintOutcome.Message
+        val w = HintEngine.run(req(HintKind.FORCED_CELL, g, p.puzzle), open) as HintOutcome.Message
         assertTrue(w.text, w.text.contains("cannot all be right together"))
         assertEquals(setOf(a, b), w.cells)
-        val f = HintEngine.run(req(HintKind.FIX_WRONG, g, p.puzzle), open) as HintOutcome.Message
+        val f = HintEngine.run(req(HintKind.REVEAL, g, p.puzzle), open) as HintOutcome.Message
         assertFalse("no single entry can be picked to replace", f.countsAsHint)
     }
 
@@ -141,7 +146,7 @@ class WrongCellHintTest {
         val (cell, d) = wrongEntries(1).single()
         val g = start; g[cell] = d
         val expired = SearchLimits(deadlineNanos = System.nanoTime() - 1)
-        for (k in listOf(HintKind.WRONG_CELL, HintKind.FIX_WRONG)) {
+        for (k in listOf(HintKind.FORCED_CELL, HintKind.REVEAL)) {
             val m = HintEngine.run(req(k, g), expired) as HintOutcome.Message
             assertTrue("$k: ${m.text}", m.text.contains("couldn't decide"))
             assertFalse(m.countsAsHint)
@@ -166,14 +171,16 @@ class WrongCellHintTest {
             !g.solution[c] && AkariRules.violations(p, BooleanArray(p.cells).also { it[c] = true }).isEmpty()
         }
         val bulbs = BooleanArray(p.cells).also { it[wrong] = true }
-        val h = AkariHintEngine.run(areq(HintKind.WRONG_CELL, p, bulbs), open) as HintOutcome.Message
+        val h = AkariHintEngine.run(areq(HintKind.FORCED_CELL, p, bulbs), open) as HintOutcome.Message
         assertEquals(setOf(wrong), h.cells)
-        val f = AkariHintEngine.run(areq(HintKind.FIX_WRONG, p, bulbs), open) as HintOutcome.Replace
+        val f = AkariHintEngine.run(areq(HintKind.REVEAL, p, bulbs), open) as HintOutcome.Replace
         assertEquals(wrong, f.cell); assertEquals(2, f.digit)
 
         val good = BooleanArray(p.cells).also { b -> g.solution.indices.filter { g.solution[it] }.take(2).forEach { b[it] = true } }
-        val fine = AkariHintEngine.run(areq(HintKind.WRONG_CELL, p, good), open) as HintOutcome.Message
-        assertTrue(fine.text, fine.text.startsWith("Nothing is provably wrong"))
+        val fine = AkariHintEngine.run(areq(HintKind.FORCED_CELL, p, good), open) as HintOutcome.Message
+        assertTrue(fine.text, fine.text.startsWith("Look at"))
+        assertEquals(1, fine.cells.size)
+        assertTrue(AkariHintEngine.run(areq(HintKind.REVEAL, p, good), open) is HintOutcome.Reveal)
     }
 
     @Test
@@ -186,10 +193,10 @@ class WrongCellHintTest {
         val only1 = p.whiteCells.filter { sols[1][it] == 1 && sols[0][it] != 1 }
         if (only0.isEmpty() || only1.isEmpty()) return
         val bulbs = BooleanArray(p.cells).also { it[only0[0]] = true; it[only1[0]] = true }
-        val w = AkariHintEngine.run(areq(HintKind.WRONG_CELL, p, bulbs), open) as HintOutcome.Message
+        val w = AkariHintEngine.run(areq(HintKind.FORCED_CELL, p, bulbs), open) as HintOutcome.Message
         assertTrue(w.text, w.text.contains("cannot all be right together"))
         assertEquals(setOf(only0[0], only1[0]), w.cells)
-        val f = AkariHintEngine.run(areq(HintKind.FIX_WRONG, p, bulbs), open) as HintOutcome.Message
+        val f = AkariHintEngine.run(areq(HintKind.REVEAL, p, bulbs), open) as HintOutcome.Message
         assertFalse(f.countsAsHint)
     }
 

@@ -175,8 +175,6 @@ object AkariHintEngine {
             HintKind.FORCED_CELL -> forcedCell(req, limits)
             HintKind.REVEAL -> reveal(req, limits)
             HintKind.TECHNIQUE -> technique(req, limits)
-            HintKind.WRONG_CELL -> wrongCell(req, limits)
-            HintKind.FIX_WRONG -> fixWrong(req, limits)
             HintKind.COUNT -> countStart(req, limits)
         }
     }
@@ -235,7 +233,7 @@ object AkariHintEngine {
         return WrongScan.Combination(core.toSet(), minimal)
     }
 
-    private fun wrongCell(req: AkariHintRequest, limits: SearchLimits): HintOutcome = when (val scan = scanWrong(req, limits)) {
+    private fun wrongCell(req: AkariHintRequest, scan: WrongScan): HintOutcome = when (scan) {
         WrongScan.Fine -> HintOutcome.Message("Nothing is provably wrong: every bulb fits at least one valid solution.")
         is WrongScan.Definite -> HintOutcome.Message(
             (if (scan.cells.size == 1) "This bulb cannot be right" else "${scan.cells.size} bulbs cannot be right") +
@@ -250,7 +248,7 @@ object AkariHintEngine {
         is WrongScan.Unknown -> unknown(scan.reason, req.budgetSeconds)
     }
 
-    private fun fixWrong(req: AkariHintRequest, limits: SearchLimits): HintOutcome = when (val scan = scanWrong(req, limits)) {
+    private fun fixWrong(req: AkariHintRequest, scan: WrongScan): HintOutcome = when (scan) {
         WrongScan.Fine -> HintOutcome.Message("Nothing to fix: every bulb fits at least one valid solution.", countsAsHint = false)
         is WrongScan.Combination -> HintOutcome.Message(
             "No single bulb is provably wrong, so I cannot pick one to remove. They only conflict together (highlighted).",
@@ -277,7 +275,16 @@ object AkariHintEngine {
             is Completion.Unknown -> unknown(c.reason, req.budgetSeconds)
         }
 
-    private fun forcedCell(req: AkariHintRequest, limits: SearchLimits): HintOutcome =
+    private fun forcedCell(req: AkariHintRequest, limits: SearchLimits): HintOutcome {
+        when (val scan = scanWrong(req, limits)) {
+            is WrongScan.Definite, is WrongScan.Combination -> return wrongCell(req, scan)
+            is WrongScan.Unknown -> return unknown(scan.reason, req.budgetSeconds)
+            WrongScan.Fine -> Unit
+        }
+        return forcedCorrectCell(req, limits)
+    }
+
+    private fun forcedCorrectCell(req: AkariHintRequest, limits: SearchLimits): HintOutcome =
         when (val a = AkariAnalyzer.analyze(req.puzzle, req.bulbs, req.cache, limits)) {
             is AkariAnalyzer.Analysis.Contradiction -> contradiction(a.byRules, a.cells)
             is AkariAnalyzer.Analysis.Unknown -> unknown(a.reason, req.budgetSeconds)
@@ -300,7 +307,16 @@ object AkariHintEngine {
             }
         }
 
-    private fun reveal(req: AkariHintRequest, limits: SearchLimits): HintOutcome =
+    private fun reveal(req: AkariHintRequest, limits: SearchLimits): HintOutcome {
+        when (val scan = scanWrong(req, limits)) {
+            is WrongScan.Definite, is WrongScan.Combination -> return fixWrong(req, scan)
+            is WrongScan.Unknown -> return unknown(scan.reason, req.budgetSeconds)
+            WrongScan.Fine -> Unit
+        }
+        return revealCorrect(req, limits)
+    }
+
+    private fun revealCorrect(req: AkariHintRequest, limits: SearchLimits): HintOutcome =
         when (val a = AkariAnalyzer.analyze(req.puzzle, req.bulbs, req.cache, limits)) {
             is AkariAnalyzer.Analysis.Contradiction -> contradiction(a.byRules, a.cells)
             is AkariAnalyzer.Analysis.Unknown -> unknown(a.reason, req.budgetSeconds)

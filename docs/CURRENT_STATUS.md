@@ -1,7 +1,7 @@
 # Current status
-**Milestone:** 5 (Akari) built and confirmed working. Update 0.5.1 (wrong-cell hints, completion message, clearer Akari numbered cells) is delivered but not yet built. Milestone 6 (Water Sort) has NOT been started.
+**Milestone:** 5 (Akari) built and confirmed working. Updates 0.5.1 (wrong-cell hints, completion message) and 0.5.2 (merged hints, fixed Akari palette) are delivered but not yet built. Scoring is under review (see SCORING_PROPOSAL.md) and not started. Milestone 6 (Water Sort) has NOT been started.
 
-**Completed in 0.5.1 (written):** hints "Highlight a wrong cell" and "Fix a wrong cell" for Sudoku and Akari; every hint recognises an already-complete correct puzzle; Akari numbered cells stand out from plain black cells.
+**Completed in 0.5.1 (written):** wrong entries are handled inside "Highlight a cell" / "Reveal a cell" for Sudoku and Akari (0.5.2 merge); every hint recognises an already-complete correct puzzle; Akari numbered cells stand out from plain black cells.
 
 **Completed earlier (written):**
 - Akari: rules, solver, logic grading, generator with all four solution-count policies, hints, presets, saved configurations, game screen, setup screen, review, statistics, Home row, banner.
@@ -22,6 +22,6 @@
 - "Wrong" means provably wrong by itself; entries that are only wrong in combination are reported as a conflicting set, and Fix refuses to guess among them.
 - Akari dots are notes, so a wrong dot (a note on a cell that actually needs a bulb) is not reported.
 
-**Build status:** 0.5.1 not yet built.
+**Build status:** 0.5.2 not yet built.
 
 **Next planned task:** fix any build/test failures from 0.5.1, then wait for approval of Milestone 6 (Water Sort).

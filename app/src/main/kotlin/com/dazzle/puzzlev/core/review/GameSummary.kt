@@ -12,11 +12,9 @@ object GameSummary {
     /** Display names for hint kinds, in the order they are listed. */
     val HINT_KIND_LABELS: List<Pair<String, String>> = listOf(
         "PROGRESS" to "Progress checks",
-        "FORCED_CELL" to "Forced-cell highlights",
-        "REVEAL" to "Forced-value reveals",
-        "TECHNIQUE" to "Technique hints",
-        "WRONG_CELL" to "Wrong-cell highlights",
-        "FIX_WRONG" to "Wrong-cell fixes"
+        "FORCED_CELL" to "Cell highlights",
+        "REVEAL" to "Cell reveals",
+        "TECHNIQUE" to "Technique hints"
     )
 
     /** Per-kind rows with a non-zero count, plus "Type not recorded" for hints used before types were logged. */
